@@ -13,6 +13,7 @@ from ...utils.helpers import (
     save_dir_overrides,
 )
 from ...config import MODEL_TYPE_DIRS
+from ..utils import is_same_machine
 
 prompt_server = server.PromptServer.instance
 
@@ -83,8 +84,12 @@ async def route_save_dir_settings(request):
     Body: {"overrides": {"<type>": "<absolute_path or empty>", ...}}
     An empty/whitespace path clears the override for that type (uses default).
     """
+    if not is_same_machine(request):
+        return web.json_response({"error": "Download folders can only be changed on the computer running ComfyUI."}, status=403)
     try:
         data = await request.json()
+        if not isinstance(data, dict):
+            return web.json_response({"error": "Request body must be a JSON object"}, status=400)
         incoming = data.get("overrides")
         if not isinstance(incoming, dict):
             return web.json_response({"error": "Missing or invalid 'overrides'"}, status=400)

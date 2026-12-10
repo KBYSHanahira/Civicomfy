@@ -8,7 +8,7 @@ import traceback
 from aiohttp import web
 
 import server # ComfyUI server instance
-from ..utils import get_request_json
+from ..utils import get_request_json, int_field, one_line
 from ...api.civitai import CivitaiAPI
 from ...config import CIVITAI_API_TYPE_MAP, FOLDER_TO_CIVITAI_TYPE_MAP
 
@@ -28,8 +28,8 @@ async def route_search_models(request):
         sort = data.get("sort", "Most Downloaded") # Frontend display value
         # Make period optional or remove if not supported by Meili sort directly
         # period = data.get("period", "AllTime")
-        limit = int(data.get("limit", 20))
-        page = int(data.get("page", 1))
+        limit = int_field(data, "limit", 20, 1, 100)
+        page = int_field(data, "page", 1, 1, 1000)
         api_key = data.get("api_key", "") # Keep for potential future use or different endpoints
         nsfw = data.get("nsfw", None) # Expect Boolean or None
 
@@ -42,7 +42,7 @@ async def route_search_models(request):
         # This assumes Meili filters on the uppercase names like "LORA", "Checkpoint"
         api_types_filter = []
         if isinstance(model_type_keys, list) and model_type_keys and "any" not in model_type_keys:
-            for key in model_type_keys:
+            for key in (k for k in model_type_keys if isinstance(k, str)):
                 # Map key.lower() for robustness - use the existing map from config
                 # CIVITAI_API_TYPE_MAP maps internal key -> Civitai API type name (e.g. 'lora' -> 'LORA')
                 # FOLDER_TO_CIVITAI_TYPE_MAP maps folder names -> Civitai API type name (e.g. 'loras' -> 'LORA')
@@ -90,7 +90,7 @@ async def route_search_models(request):
                  503: web.HTTPServiceUnavailable,
                  504: web.HTTPGatewayTimeout,
              }.get(int(status_code), web.HTTPInternalServerError)
-             raise exc_cls(reason=reason, body=body, content_type="application/json")
+             raise exc_cls(reason=one_line(reason), body=body, content_type="application/json")
 
         # --- Process Meili Response for Frontend ---
         if meili_results and isinstance(meili_results, dict) and "hits" in meili_results:
@@ -157,9 +157,11 @@ async def route_search_models(request):
          body_detail = ""
          try:
               body_detail = http_err.text or ""
-              if body_detail.startswith('{') and body_detail.endswith('}'): body_detail = json.loads(body_detail)
+              if body_detail.startswith('{') and body_detail.endswith('}'):
+                  parsed = json.loads(body_detail)
+                  body_detail = parsed.get("details") or parsed.get("error") or http_err.reason
          except Exception: pass
-         return web.json_response({"error": http_err.reason, "details": body_detail or "No details", "status_code": http_err.status}, status=http_err.status)
+         return web.json_response({"error": http_err.reason, "details": body_detail if isinstance(body_detail, str) else json.dumps(body_detail), "status_code": http_err.status}, status=http_err.status)
 
     except Exception as e:
         # ... (keep existing generic error handling) ...

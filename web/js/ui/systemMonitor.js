@@ -78,13 +78,16 @@ async function poll(el) {
             // server restarting: keep trying
         }
         if (root !== el) return;
-        if (status) {
+        if (status === 404) {
             // Backend without this route (not restarted since update): stop asking.
+            // Any other status (a 500 from one bad reading) is retried on the next tick.
             console.warn(`[Civicomfy] System monitor disabled: /civitai/system_stats returned ${status}.`);
             teardown();
             return;
         }
-        if (stats) render(stats);
+        if (stats) {
+            try { render(stats); } catch (err) { console.warn('[Civicomfy] System monitor got an unexpected payload:', err); }
+        }
     }
     if (root === el) timer = setTimeout(poll, options.interval * 1000, el);
 }

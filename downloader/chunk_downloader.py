@@ -61,11 +61,13 @@ class ChunkDownloader:
         
         # Paths
         self.output_path = Path(output_path)
-        self.temp_dir = self.output_path.parent / f".{self.output_path.name}.parts_{download_id or int(time.time())}"
+        run_id = download_id or int(time.time())
+        self.temp_dir = self.output_path.parent / f".{self.output_path.name}.parts_{run_id}"
         # Bytes land here and replace output_path only once the download is
         # complete, so a failed or cancelled re-download never touches an
-        # existing good file.
-        self.write_path = self.output_path.with_name(self.output_path.name + ".part")
+        # existing good file. Named per download so a cancelled download still winding down, or a duplicate of the
+        # same file, can't delete or overwrite another download's bytes.
+        self.write_path = self.output_path.with_name(f"{self.output_path.name}.{run_id}.part")
         
         # Download configuration
         self.num_connections = max(1, num_connections)
@@ -183,12 +185,11 @@ class ChunkDownloader:
             accept_ranges = response.headers.get('accept-ranges', 'none').lower()
             supports_ranges = accept_ranges == 'bytes'
 
-            # Get file size if not already known
-            if self.total_size <= 0:
-                head_size = int(response.headers.get('Content-Length', 0))
-                if head_size > 0:
-                    self.total_size = head_size
-                    print(f"[Downloader {self.download_id}] Got file size from HEAD: {self.total_size} bytes")
+            # The server's byte count beats the size hint from Civitai's metadata (sizeKB is a rounded float)
+            head_size = int(response.headers.get('Content-Length') or 0)
+            if head_size > 0 and not response.headers.get('Content-Encoding') and head_size != self.total_size:
+                self.total_size = head_size
+                print(f"[Downloader {self.download_id}] Got file size from HEAD: {self.total_size} bytes")
             
             print(f"[Downloader {self.download_id}] HEAD Check OK - Final URL: {final_url}, Range Support: {supports_ranges}")
             return final_url, supports_ranges
@@ -268,6 +269,10 @@ class ChunkDownloader:
             try:
                 response = requests.get(self.url, headers=request_headers, stream=True, timeout=self.DOWNLOAD_TIMEOUT)
                 response.raise_for_status()
+                if response.status_code != 206:
+                    # The server ignored Range and is sending the whole file: every segment would download all of it.
+                    self.abort(f"Segment {segment_index} failed: the server ignored the Range request (HTTP {response.status_code}). Try 1 connection.")
+                    return
 
                 with open(part_file_path, 'wb') as f:
                     for chunk in response.iter_content(self.chunk_size):
@@ -408,13 +413,13 @@ class ChunkDownloader:
                 self.url = final_get_url
 
             # Get/confirm file size
-            if self.total_size <= 0:
-                get_size = int(response.headers.get('Content-Length', 0))
-                if get_size > 0:
+            get_size = int(response.headers.get('Content-Length') or 0)
+            if get_size > 0 and not response.headers.get('Content-Encoding'):
+                if get_size != self.total_size:
                     self.total_size = get_size
                     print(f"[Downloader {self.download_id}] Obtained file size via fallback GET: {self.total_size}")
-                else:
-                    print(f"[Downloader {self.download_id}] Warning: File size unknown. Progress may be inaccurate.")
+            elif self.total_size <= 0:
+                print(f"[Downloader {self.download_id}] Warning: File size unknown. Progress may be inaccurate.")
 
             # Ensure output directory exists
             self.output_path.parent.mkdir(parents=True, exist_ok=True)

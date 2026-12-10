@@ -1,4 +1,5 @@
 import { CivitaiDownloaderAPI } from "../../api/civitai.js";
+import { esc } from "../../utils/dom.js";
 
 export function startStatusUpdates(ui) {
     if (!ui.statusInterval) {
@@ -54,7 +55,7 @@ export async function updateStatus(ui) {
     } catch (error) {
         console.error("[Civicomfy] Failed to update status:", error);
         if (ui.activeTab === 'status') {
-            const errorHtml = `<p class="cfy-preview-error">${error.details || error.message}</p>`;
+            const errorHtml = `<p class="cfy-preview-error">${esc(error.details || error.message)}</p>`;
             if (ui.activeListContainer) ui.activeListContainer.innerHTML = errorHtml;
             if (ui.queuedListContainer) ui.queuedListContainer.innerHTML = '';
             if (ui.historyListContainer) ui.historyListContainer.innerHTML = '';

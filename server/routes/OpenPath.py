@@ -7,17 +7,22 @@ from aiohttp import web
 
 import server # ComfyUI server instance
 from ...downloader.manager import manager as download_manager
+from ..utils import is_same_machine
 
 prompt_server = server.PromptServer.instance
 
 @prompt_server.routes.post("/civitai/open_path")
 async def route_open_path(request):
-    """API Endpoint to open the containing folder of a completed download."""
+    """Shows a completed download in Explorer / Finder. Only for requests from the computer running ComfyUI."""
+    if not is_same_machine(request):
+        return web.json_response({"error": "Show in folder only works on the computer running ComfyUI."}, status=403)
     if not download_manager:
         return web.json_response({"error": "Download Manager not initialized"}, status=500)
 
     try:
         data = await request.json()
+        if not isinstance(data, dict):
+            return web.json_response({"error": "Request body must be a JSON object"}, status=400)
         download_id = data.get("download_id")
 
         if not download_id:
@@ -31,7 +36,7 @@ async def route_open_path(request):
         # Check for specific errors to return better codes
         if not result.get("success"):
              error_lower = result.get("error", "").lower()
-             if "directory does not exist" in error_lower or "id not found" in error_lower:
+             if "does not exist" in error_lower or "id not found" in error_lower:
                  status_code = 404
              elif "cannot open path" in error_lower or "unsupported os" in error_lower or "failed to open" in error_lower or "xdg-open" in error_lower:
                  status_code = 501 # Not Implemented / Failed on server side

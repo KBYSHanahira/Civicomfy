@@ -75,10 +75,10 @@ async def route_get_model_details(request):
 
         # --- Extract Data for Frontend Preview ---
         model_name = model_info.get('name')
-        creator_username = model_info.get('creator', {}).get('username', 'Unknown Creator')
+        creator_username = (model_info.get('creator') or {}).get('username', 'Unknown Creator')
         model_type = model_info.get('type', 'Unknown') # Checkpoint, LORA etc.
 
-        stats = model_info.get('stats', version_info.get('stats', {})) # Ensure stats is a dict
+        stats = model_info.get('stats') or version_info.get('stats') or {}
         download_count = stats.get('downloadCount', 0)
         likes_count = stats.get('thumbsUpCount', 0)
         dislikes_count = stats.get('thumbsDownCount', 0)

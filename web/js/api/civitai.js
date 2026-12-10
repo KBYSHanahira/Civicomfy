@@ -41,6 +41,7 @@ export class CivitaiDownloaderAPI {
       return await response.json();
     } catch (error) {
       if (!error.details) error.details = error.message;
+      else if (typeof error.details === "object") error.details = JSON.stringify(error.details);
       throw error;
     }
   }
@@ -133,14 +134,6 @@ export class CivitaiDownloaderAPI {
   static async getModelRoots(modelType) {
     const q = encodeURIComponent(modelType || 'checkpoint');
     return await this._request(`/civitai/model_roots?type=${q}`);
-  }
-
-  static async createModelRoot(modelType, absPath) {
-    return await this._request("/civitai/create_root", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ model_type: modelType, path: absPath }),
-    });
   }
 
   static async retryDownload(downloadId) {

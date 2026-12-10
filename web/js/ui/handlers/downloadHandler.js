@@ -27,6 +27,7 @@ export async function fetchAndDisplayDownloadPreview(ui) {
     const versionId = ui.modelVersionIdInput ? ui.modelVersionIdInput.value.trim() : '';
 
     if (!modelUrlOrId) {
+        ui._previewSeq = (ui._previewSeq || 0) + 1; // drop a request still in flight
         ui.downloadPreviewArea.innerHTML = '';
         return;
     }

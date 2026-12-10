@@ -1,6 +1,7 @@
 # ================================================
 # File: server/routes/GetLocalModels.py
 # ================================================
+import asyncio
 import os
 import json
 from aiohttp import web
@@ -46,6 +47,56 @@ def _read_sidecar(base_path_no_ext):
         return {}
 
 
+def _scan_models(models_dir, scan_root):
+    """Walk scan_root for model files with their sidecar data (blocking; run it off the event loop)."""
+    models = []
+    for dirpath, dirnames, filenames in os.walk(scan_root):
+        rel_dir = os.path.relpath(dirpath, models_dir)
+        parts = rel_dir.replace('\\', '/').split('/')
+        model_type = parts[0] if parts[0] != '.' else ''
+
+        for filename in sorted(filenames):
+            ext = os.path.splitext(filename)[1].lower()
+            if ext not in MODEL_EXTENSIONS:
+                continue
+
+            full_path = os.path.join(dirpath, filename)
+            rel_path = os.path.relpath(full_path, models_dir).replace('\\', '/')
+
+            try:
+                size_bytes = os.path.getsize(full_path)
+                mtime = os.path.getmtime(full_path)
+            except OSError:
+                size_bytes = 0
+                mtime = 0
+
+            base_no_ext = os.path.splitext(full_path)[0]
+            sidecar = _read_sidecar(base_no_ext)
+
+            # The preview's own mtime rides along so the client can build a
+            # cache-busting thumbnail URL: re-fetching a model's preview
+            # must not keep serving the thumbnail built from the old one.
+            try:
+                preview_mtime = os.path.getmtime(base_no_ext + PREVIEW_SUFFIX)
+                has_preview = True
+            except OSError:
+                preview_mtime = 0
+                has_preview = False
+
+            entry = {
+                "name": filename,
+                "rel_path": rel_path,
+                "model_type": model_type,
+                "size_bytes": size_bytes,
+                "modified": mtime,
+                "has_preview": has_preview,
+                "preview_mtime": preview_mtime,
+            }
+            entry.update(sidecar)
+            models.append(entry)
+    return models
+
+
 @prompt_server.routes.get("/civitai/local_models")
 async def route_get_local_models(request):
     """List all local model files, optionally filtered by model type folder."""
@@ -62,57 +113,13 @@ async def route_get_local_models(request):
             if os.path.isdir(os.path.join(models_dir, name))
         )
 
-        models = []
         # 'type' comes straight from a query string, so keep the walk inside
         # models_dir: "../../.." would otherwise list arbitrary directories.
         scan_root = safe_join(models_dir, filter_type) if filter_type else models_dir
         if not scan_root:
             return web.json_response({"error": "Invalid 'type' parameter"}, status=400)
 
-        for dirpath, dirnames, filenames in os.walk(scan_root):
-            rel_dir = os.path.relpath(dirpath, models_dir)
-            parts = rel_dir.replace('\\', '/').split('/')
-            model_type = parts[0] if parts[0] != '.' else ''
-
-            for filename in sorted(filenames):
-                ext = os.path.splitext(filename)[1].lower()
-                if ext not in MODEL_EXTENSIONS:
-                    continue
-
-                full_path = os.path.join(dirpath, filename)
-                rel_path = os.path.relpath(full_path, models_dir).replace('\\', '/')
-
-                try:
-                    size_bytes = os.path.getsize(full_path)
-                    mtime = os.path.getmtime(full_path)
-                except OSError:
-                    size_bytes = 0
-                    mtime = 0
-
-                base_no_ext = os.path.splitext(full_path)[0]
-                sidecar = _read_sidecar(base_no_ext)
-
-                # The preview's own mtime rides along so the client can build a
-                # cache-busting thumbnail URL: re-fetching a model's preview
-                # must not keep serving the thumbnail built from the old one.
-                try:
-                    preview_mtime = os.path.getmtime(base_no_ext + PREVIEW_SUFFIX)
-                    has_preview = True
-                except OSError:
-                    preview_mtime = 0
-                    has_preview = False
-
-                entry = {
-                    "name": filename,
-                    "rel_path": rel_path,
-                    "model_type": model_type,
-                    "size_bytes": size_bytes,
-                    "modified": mtime,
-                    "has_preview": has_preview,
-                    "preview_mtime": preview_mtime,
-                }
-                entry.update(sidecar)
-                models.append(entry)
+        models = await asyncio.to_thread(_scan_models, models_dir, scan_root)
 
         return web.json_response({"models": models, "types": type_folders})
 

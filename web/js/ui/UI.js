@@ -437,9 +437,12 @@ export class CivitaiDownloaderUI {
         this._showMaintenanceResult('<i class="fas fa-spinner fa-spin"></i> Fetching model info from Civitai… <strong>0/?</strong>', 'info');
 
         // Poll progress every 600 ms while the POST is running
+        let finished = false;
+        let alreadyRunning = false; // a 409: another run owns the Stop/Skip controls, so keep them
         const pollInterval = setInterval(async () => {
             try {
                 const prog = await CivitaiDownloaderAPI.getMaintenanceProgress();
+                if (finished) return;
                 if (prog && prog.active && prog.operation === 'refresh') {
                     const skippedBadge = prog.skipped > 0
                         ? ` &bull; <span style="color:var(--cfy-warning);">Skipped: ${prog.skipped}</span>`
@@ -480,10 +483,12 @@ export class CivitaiDownloaderUI {
                 this._showMaintenanceResult(`<i class="fas fa-exclamation-triangle"></i> ${esc(result?.error || 'Unknown error')}`, 'error');
             }
         } catch (err) {
+            alreadyRunning = err.status === 409;
             this._showMaintenanceResult(`<i class="fas fa-exclamation-triangle"></i> ${esc(err.message || 'Request failed')}`, 'error');
         } finally {
+            finished = true;
             clearInterval(pollInterval);
-            if (this.maintenanceControlsEl) this.maintenanceControlsEl.style.display = 'none';
+            if (this.maintenanceControlsEl && !alreadyRunning) this.maintenanceControlsEl.style.display = 'none';
             if (btn) { btn.disabled = false; btn.innerHTML = '<i class="fas fa-database"></i> Refresh Model Info'; }
         }
     }
@@ -495,9 +500,12 @@ export class CivitaiDownloaderUI {
         this._showMaintenanceResult('<i class="fas fa-spinner fa-spin"></i> Downloading thumbnails… <strong>0/?</strong>', 'info');
 
         // Poll progress every 600 ms while the POST is running
+        let finished = false;
+        let alreadyRunning = false; // a 409: another run owns the Stop/Skip controls, so keep them
         const pollInterval = setInterval(async () => {
             try {
                 const prog = await CivitaiDownloaderAPI.getMaintenanceProgress();
+                if (finished) return;
                 if (prog && prog.active && prog.operation === 'thumbnails') {
                     const skippedBadge = prog.skipped > 0
                         ? ` &bull; <span style="color:var(--cfy-warning);">Skipped: ${prog.skipped}</span>`
@@ -540,10 +548,12 @@ export class CivitaiDownloaderUI {
                 this._showMaintenanceResult(`<i class="fas fa-exclamation-triangle"></i> ${esc(result?.error || 'Unknown error')}`, 'error');
             }
         } catch (err) {
+            alreadyRunning = err.status === 409;
             this._showMaintenanceResult(`<i class="fas fa-exclamation-triangle"></i> ${esc(err.message || 'Request failed')}`, 'error');
         } finally {
+            finished = true;
             clearInterval(pollInterval);
-            if (this.maintenanceControlsEl) this.maintenanceControlsEl.style.display = 'none';
+            if (this.maintenanceControlsEl && !alreadyRunning) this.maintenanceControlsEl.style.display = 'none';
             if (btn) { btn.disabled = false; btn.innerHTML = '<i class="fas fa-image"></i> Update Thumbnails'; }
         }
     }

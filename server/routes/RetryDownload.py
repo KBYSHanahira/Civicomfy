@@ -18,6 +18,8 @@ async def route_retry_download(request):
 
     try:
         data = await request.json()
+        if not isinstance(data, dict):
+            return web.json_response({"error": "Request body must be a JSON object"}, status=400)
         download_id = data.get("download_id")
 
         if not download_id:

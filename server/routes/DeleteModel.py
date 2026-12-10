@@ -8,6 +8,7 @@ import server
 import folder_paths
 from ...config import METADATA_SUFFIX, PREVIEW_SUFFIX
 from ...utils.helpers import safe_join
+from ..utils import is_same_machine
 
 prompt_server = server.PromptServer.instance
 
@@ -18,6 +19,8 @@ async def route_delete_model(request):
     """Delete a local model file by its path relative to the models directory."""
     try:
         data = await request.json()
+        if not isinstance(data, dict):
+            return web.json_response({"error": "Request body must be a JSON object"}, status=400)
         rel_path = (data.get("rel_path") or "").strip()
 
         if not rel_path:
@@ -50,7 +53,9 @@ async def route_delete_model(request):
         # picked up again by anything later named the same in that folder.
         base_no_ext = os.path.splitext(target)[0]
         removed_sidecars = []
-        for suffix in (METADATA_SUFFIX, PREVIEW_SUFFIX):
+        # a.safetensors and a.ckpt share a.cminfo.json: keep it while the other one is still there
+        shares_sidecars = any(os.path.isfile(base_no_ext + ext) for ext in MODEL_EXTENSIONS)
+        for suffix in () if shares_sidecars else (METADATA_SUFFIX, PREVIEW_SUFFIX):
             sidecar = base_no_ext + suffix
             if os.path.isfile(sidecar):
                 try:
@@ -80,8 +85,12 @@ async def route_open_model_folder(request):
     import subprocess
     import sys
 
+    if not is_same_machine(request):
+        return web.json_response({"error": "Show in folder only works on the computer running ComfyUI."}, status=403)
     try:
         data = await request.json()
+        if not isinstance(data, dict):
+            return web.json_response({"error": "Request body must be a JSON object"}, status=400)
         rel_path = (data.get("rel_path") or "").strip()
 
         if not rel_path:
@@ -102,12 +111,9 @@ async def route_open_model_folder(request):
 
         if sys.platform == 'win32':
             # Highlight the file in Explorer if it exists, otherwise open folder
-            if os.path.isfile(target):
-                subprocess.Popen(['explorer', '/select,', target])
-            else:
-                os.startfile(folder)
+            subprocess.Popen(['explorer', f'/select,{target}'] if os.path.isfile(target) else ['explorer', folder])
         elif sys.platform == 'darwin':
-            subprocess.Popen(['open', folder])
+            subprocess.Popen(['open', '-R', target] if os.path.isfile(target) else ['open', folder])
         else:
             subprocess.Popen(['xdg-open', folder])
 

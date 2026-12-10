@@ -13,10 +13,11 @@ from aiohttp import web
 import server
 import folder_paths
 from ...api.civitai import CivitaiAPI
+from ...utils.helpers import safe_join
 from ...config import METADATA_SUFFIX, PREVIEW_SUFFIX
 from ..maintenance_state import (
     reset as maint_reset, update as maint_update, finish as maint_finish,
-    set_current_item as maint_set_item, is_stop_requested, consume_skip,
+    set_current_item as maint_set_item, is_stop_requested, consume_skip, get_state,
 )
 
 prompt_server = server.PromptServer.instance
@@ -38,9 +39,10 @@ def _read_sidecar(base_no_ext):
         return None
     try:
         with open(meta_path, 'r', encoding='utf-8') as f:
-            return json.load(f)
+            data = json.load(f)
     except Exception:
         return None
+    return data if isinstance(data, dict) else None
 
 
 def _write_sidecar(base_no_ext, data):
@@ -68,7 +70,7 @@ def _collect_models(models_dir, model_types):
         # Scan everything
         scan_dirs = [models_dir]
     else:
-        scan_dirs = [os.path.join(models_dir, t) for t in model_types if os.path.isdir(os.path.join(models_dir, t))]
+        scan_dirs = [d for d in (safe_join(models_dir, t) for t in model_types if isinstance(t, str)) if d and os.path.isdir(d)]
 
     for scan_root in scan_dirs:
         for dirpath, _, filenames in os.walk(scan_root):
@@ -144,7 +146,7 @@ def _merge_sidecar(old: dict, model_info: dict, version_info: dict) -> dict:
 
     # Thumbnail URL (first valid image)
     for img in images:
-        if isinstance(img, dict) and img.get('url'):
+        if isinstance(img, dict) and img.get('url') and img.get('type') != 'video':
             updated['ThumbnailUrl'] = img['url']
             break
 
@@ -164,15 +166,19 @@ async def route_refresh_model_info(request):
         data = await request.json()
     except Exception:
         data = {}
+    if not isinstance(data, dict):
+        data = {}
 
-    model_types = data.get('model_types', [])  # empty = all
+    model_types = data.get('model_types') or []  # empty = all
+    if not isinstance(model_types, list):
+        return web.json_response({"error": "'model_types' must be a list"}, status=400)
     api_key = data.get('api_key', '')
 
     models_dir = _get_models_dir()
     if not os.path.isdir(models_dir):
         return web.json_response({'success': False, 'error': 'Models directory not found'}, status=500)
 
-    models = _collect_models(models_dir, model_types)
+    models = await asyncio.to_thread(_collect_models, models_dir, model_types)
     if not models:
         return web.json_response({
             'success': True,
@@ -182,6 +188,10 @@ async def route_refresh_model_info(request):
             'failed': 0,
             'message': 'No models with Civitai metadata found for the selected types.',
         })
+
+    # Check and reset with no await in between: two runs would share one progress state and stop flag.
+    if get_state()['active']:
+        return web.json_response({'success': False, 'error': 'Another maintenance run is already in progress.'}, status=409)
 
     api = CivitaiAPI(api_key or None)
     updated = 0

@@ -26,8 +26,9 @@ if pynvml is not None:
 def _gpu_stats(handle):
     try:
         mem = pynvml.nvmlDeviceGetMemoryInfo(handle)
+        name = pynvml.nvmlDeviceGetName(handle)  # bytes on older pynvml
         return {
-            "name": pynvml.nvmlDeviceGetName(handle),
+            "name": name.decode() if isinstance(name, bytes) else name,
             "util": pynvml.nvmlDeviceGetUtilizationRates(handle).gpu,
             "vram_used": mem.used,
             "vram_total": mem.total,

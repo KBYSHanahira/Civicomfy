@@ -410,7 +410,12 @@ class DownloadManager:
                         args=(download_info,),
                         daemon=True # Ensure thread exits if main program exits
                     )
-                    thread.start()
+                    try:
+                        thread.start()
+                    except RuntimeError as e:  # can't start threads: fail the item instead of leaking its slot
+                        download_info["status"] = "failed"
+                        download_info["error"] = f"Could not start download thread: {e}"
+                        continue
                     print(f"[Manager] Starting download thread for: {download_info.get('filename', 'N/A')} ({download_id})")
                     processed_something = True
 
@@ -431,6 +436,8 @@ class DownloadManager:
                 item = self.active_downloads[download_id]
                 updated = False # Track if any field was actually updated
                 # Only update if value is provided
+                if item.get("status") in ("completed", "failed", "cancelled"):
+                    status = None  # a late progress update must not revive a finished download
                 if status is not None and item.get("status") != status:
                     item["status"] = status
                     updated = True
@@ -462,9 +469,9 @@ class DownloadManager:
         """Saves the .cminfo.json file."""
         # ... (no changes needed here) ...
         output_path = download_info.get('output_path')
-        model_info = download_info.get('civitai_model_info', {})
-        version_info = download_info.get('civitai_version_info', {})
-        primary_file = download_info.get('civitai_primary_file', {})
+        model_info = download_info.get('civitai_model_info') or {}
+        version_info = download_info.get('civitai_version_info') or {}
+        primary_file = download_info.get('civitai_primary_file') or {}
         download_id = download_info.get('id', 'unknown')
 
         try:
@@ -475,11 +482,11 @@ class DownloadManager:
 
             metadata = {
                 "ModelId": model_info.get('id', version_info.get('modelId')) , # Use .get() on version info too
-                "ModelName": model_info.get('name', version_info.get('model',{}).get('name')), # Nested .get()
+                "ModelName": model_info.get('name', (version_info.get('model') or {}).get('name')), # Nested .get()
                 "ModelDescription": model_info.get('description'),
                 "CreatorUsername": creator_info.get('username'),
-                "Nsfw": model_info.get('nsfw', version_info.get('model',{}).get('nsfw')),
-                "Poi": model_info.get('poi', version_info.get('model',{}).get('poi')),
+                "Nsfw": model_info.get('nsfw', (version_info.get('model') or {}).get('nsfw')),
+                "Poi": model_info.get('poi', (version_info.get('model') or {}).get('poi')),
                 "AllowNoCredit": model_info.get('allowNoCredit', True),
                 "AllowCommercialUse": str(model_info.get('allowCommercialUse', 'Unknown')), # Ensure string
                 "AllowDerivatives": model_info.get('allowDerivatives', True),
@@ -581,16 +588,20 @@ class DownloadManager:
         print(f"[Manager Preview {download_id}] Downloading thumbnail from {thumbnail_url} to {preview_path}")
         response = None
         try:
-            headers = {}
-            if api_key: headers["Authorization"] = f"Bearer {api_key}"
-            response = requests.get(thumbnail_url, stream=True, headers=headers, timeout=METADATA_DOWNLOAD_TIMEOUT, allow_redirects=True)
+            # No API key: the URL comes from API data and the image is public, so a key must not follow it anywhere.
+            response = requests.get(thumbnail_url, stream=True, timeout=METADATA_DOWNLOAD_TIMEOUT, allow_redirects=True)
             response.raise_for_status()
             content_type = response.headers.get('Content-Type', '').lower()
             if not content_type.startswith('image/'):
                  print(f"[Manager Preview {download_id}] Warning: Thumbnail URL returned non-image content type '{content_type}'. Skipping save.")
                  return
-            with open(preview_path, 'wb') as f:
-                 for chunk in response.iter_content(chunk_size=8192): f.write(chunk)
+            tmp_preview = preview_path + ".part"
+            try:
+                with open(tmp_preview, 'wb') as f:
+                     for chunk in response.iter_content(chunk_size=8192): f.write(chunk)
+                os.replace(tmp_preview, preview_path)
+            finally:
+                if os.path.exists(tmp_preview): os.remove(tmp_preview)
             print(f"[Manager Preview {download_id}] Thumbnail downloaded successfully.")
         except requests.exceptions.RequestException as e:
              error_msg = f"Error downloading thumbnail {thumbnail_url}: {e}"
@@ -752,6 +763,8 @@ class DownloadManager:
                     # Filter out the item matching the original ID
                     self.history = [item for item in self.history if item.get("id") != original_download_id]
                     items_removed = original_len - len(self.history)
+                    if items_removed:
+                        self._save_history_to_file()
 
                     if items_removed == 1:
                         print(f"[Manager] Successfully removed original download '{original_download_id}' from history.")
@@ -803,7 +816,7 @@ class DownloadManager:
         is_safe_path = False
         try:
             # Get the absolute path
-            abs_file_path = os.path.abspath(file_path)
+            abs_file_path = os.path.realpath(os.path.abspath(file_path))
             folder_path = os.path.dirname(abs_file_path)
 
             # Every folder ComfyUI has registered for a model type, including
@@ -831,7 +844,7 @@ class DownloadManager:
                 known_dirs.extend(os.path.join(folder_paths.models_dir, _n) for _n in os.listdir(folder_paths.models_dir))
 
             for known_dir in known_dirs:
-                known_dir = os.path.abspath(known_dir)
+                known_dir = os.path.realpath(known_dir)  # same resolution as the file, so linked model folders still match
                 try:
                     if os.path.commonpath([known_dir, folder_path]) == known_dir:
                         is_safe_path = True
@@ -844,20 +857,17 @@ class DownloadManager:
                   print(f"[Manager OpenPath Denied] Path '{folder_path}' is outside known safe ComfyUI directories.")
                   return {"success": False, "error": "Cannot open path: Directory is outside allowed locations."}
 
-            # --- Open the directory ---
-            if not os.path.exists(folder_path):
-                 return {"success": False, "error": f"Directory does not exist: {folder_path}"}
-            if not os.path.isdir(folder_path):
-                 return {"success": False, "error": f"Path is not a directory: {folder_path}"}
+            # --- Show the file (selected in Explorer / Finder); nothing is opened or run ---
+            if not os.path.isfile(abs_file_path):
+                 return {"success": False, "error": "The file does not exist anymore."}
 
             try:
                  system = platform.system()
-                 print(f"[Manager OpenPath] Attempting to open folder '{folder_path}' on {system}...")
+                 print(f"[Manager OpenPath] Showing '{abs_file_path}' on {system}...")
                  if system == "Windows":
-                      # Use startfile for better handling of spaces etc.
-                      os.startfile(folder_path)
-                 elif system == "Darwin": # macOS
-                      subprocess.check_call(["open", folder_path])
+                      subprocess.Popen(["explorer", f"/select,{abs_file_path}"])
+                 elif system == "Darwin": # macOS: -R reveals; plain `open <dir>` would launch an app bundle
+                      subprocess.check_call(["open", "-R", abs_file_path])
                  elif system == "Linux":
                       # Use xdg-open, handle potential errors if command not found
                       try:

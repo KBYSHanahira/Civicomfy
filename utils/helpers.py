@@ -75,6 +75,9 @@ def get_model_dir(model_type: str) -> str:
     # 2) Fall back to the ComfyUI-resolved default.
     return get_default_model_dir(model_type)
 
+# A custom file name must not turn a download into a script that the user (or a custom node loader) might run.
+EXECUTABLE_EXTENSIONS = {'.bat', '.cmd', '.com', '.exe', '.dll', '.msi', '.scr', '.lnk', '.ps1', '.vbs', '.js', '.jar', '.py', '.sh'}
+
 def get_default_model_dir(model_type: str, ensure: bool = True) -> str:
     """
     Resolve the default absolute directory for a model type using ComfyUI's
@@ -129,7 +132,8 @@ def safe_join(root: str, rel_path: str) -> Optional[str]:
     """
     if not rel_path or os.path.isabs(rel_path) or os.path.splitdrive(rel_path)[0]:
         return None
-    if '..' in re.split(r'[\\/]+', rel_path):
+    parts = re.split(r'[\\/]+', rel_path)
+    if '..' in parts or any(':' in p for p in parts):  # ':' would open an NTFS alternate data stream
         return None
     root = os.path.abspath(root)
     target = os.path.abspath(os.path.join(root, rel_path))
@@ -282,7 +286,7 @@ def sanitize_filename(filename: str, default_filename: str = "downloaded_model")
     reserved_names = {'CON', 'PRN', 'AUX', 'NUL', 'COM1', 'COM2', 'COM3', 'COM4', 'COM5', 'COM6', 'COM7', 'COM8', 'COM9', 'LPT1', 'LPT2', 'LPT3', 'LPT4', 'LPT5', 'LPT6', 'LPT7', 'LPT8', 'LPT9'}
      # Check base name without extension
     base_name, ext = os.path.splitext(sanitized)
-    if base_name.upper() in reserved_names:
+    if sanitized.split('.')[0].strip().upper() in reserved_names:  # Windows reserves CON.tar.gz as well
          sanitized = f"_{base_name}_{ext}" # Prepend underscore
 
     # Prevent names that are just '.' or '..' (though stripping dots should handle this)
@@ -303,7 +307,7 @@ def sanitize_filename(filename: str, default_filename: str = "downloaded_model")
          if allowed_name_len <= 0: # Handle case where extension itself is too long
               sanitized = sanitized[:max_len] # Truncate forcefully
          else:
-              sanitized = name_part[:allowed_name_len] + ext_part
+              sanitized = name_part[:allowed_name_len].rstrip('. _') + ext_part
          print(f"Warning: Sanitized filename truncated to {max_len} characters.")
 
     return sanitized

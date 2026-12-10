@@ -8,15 +8,17 @@ import os
 import json
 import asyncio
 import aiohttp as aiohttp_lib
+from urllib.parse import urlsplit
 from aiohttp import web
 
 import server
 import folder_paths
 from ...api.civitai import CivitaiAPI
+from ...utils.helpers import safe_join
 from ...config import METADATA_SUFFIX, PREVIEW_SUFFIX, METADATA_DOWNLOAD_TIMEOUT
 from ..maintenance_state import (
     reset as maint_reset, update as maint_update, finish as maint_finish,
-    set_current_item as maint_set_item, is_stop_requested, consume_skip,
+    set_current_item as maint_set_item, is_stop_requested, consume_skip, get_state,
 )
 
 prompt_server = server.PromptServer.instance
@@ -38,9 +40,10 @@ def _read_sidecar(base_no_ext):
         return None
     try:
         with open(meta_path, 'r', encoding='utf-8') as f:
-            return json.load(f)
+            data = json.load(f)
     except Exception:
         return None
+    return data if isinstance(data, dict) else None
 
 
 def _update_sidecar_thumbnail(base_no_ext, url):
@@ -60,14 +63,23 @@ def _update_sidecar_thumbnail(base_no_ext, url):
         print(f"[UpdateThumbnail] Could not update sidecar thumbnail: {e}")
 
 
-async def _download_image(session, url, dest_path, api_key=''):
+def _is_civitai_image_url(url):
+    """Thumbnail URLs come from sidecar files that can ship with a shared model, so only Civitai's own https hosts are fetched."""
+    try:
+        parts = urlsplit(url)
+    except ValueError:
+        return False
+    host = parts.hostname or ''
+    return parts.scheme == 'https' and (host == 'civitai.com' or host.endswith('.civitai.com'))
+
+
+async def _download_image(session, url, dest_path):
     """Download an image URL and save to dest_path as JPEG."""
-    headers = {}
-    if api_key:
-        headers['Authorization'] = f'Bearer {api_key}'
+    if not _is_civitai_image_url(url):
+        return False, "Thumbnail URL is not a Civitai image"
     tmp_path = dest_path + '.tmp'
     try:
-        async with session.get(url, headers=headers, timeout=aiohttp_lib.ClientTimeout(total=METADATA_DOWNLOAD_TIMEOUT)) as resp:
+        async with session.get(url, timeout=aiohttp_lib.ClientTimeout(total=METADATA_DOWNLOAD_TIMEOUT)) as resp:
             if resp.status != 200:
                 return False, f"HTTP {resp.status}"
             content = await resp.read()
@@ -90,7 +102,7 @@ def _collect_models(models_dir, model_types, force_redownload):
     if not model_types:
         scan_dirs = [models_dir]
     else:
-        scan_dirs = [os.path.join(models_dir, t) for t in model_types if os.path.isdir(os.path.join(models_dir, t))]
+        scan_dirs = [d for d in (safe_join(models_dir, t) for t in model_types if isinstance(t, str)) if d and os.path.isdir(d)]
 
     for scan_root in scan_dirs:
         for dirpath, _, filenames in os.walk(scan_root):
@@ -178,7 +190,7 @@ async def _resolve_missing_urls(models, api, loop):
             if version_info:
                 images = version_info.get('images') or []
                 for img in images:
-                    if isinstance(img, dict) and img.get('url'):
+                    if isinstance(img, dict) and img.get('url') and img.get('type') != 'video':
                         entry['thumb_url'] = img['url']
                         _update_sidecar_thumbnail(entry['base_no_ext'], img['url'])
                         break
@@ -201,8 +213,12 @@ async def route_update_thumbnails(request):
         data = await request.json()
     except Exception:
         data = {}
+    if not isinstance(data, dict):
+        data = {}
 
-    model_types = data.get('model_types', [])
+    model_types = data.get('model_types') or []
+    if not isinstance(model_types, list):
+        return web.json_response({"error": "'model_types' must be a list"}, status=400)
     force_redownload = bool(data.get('force_redownload', False))
     api_key = data.get('api_key', '')
 
@@ -210,7 +226,7 @@ async def route_update_thumbnails(request):
     if not os.path.isdir(models_dir):
         return web.json_response({'success': False, 'error': 'Models directory not found'}, status=500)
 
-    models = _collect_models(models_dir, model_types, force_redownload)
+    models = await asyncio.to_thread(_collect_models, models_dir, model_types, force_redownload)
     if not models:
         return web.json_response({
             'success': True,
@@ -220,6 +236,10 @@ async def route_update_thumbnails(request):
             'failed': 0,
             'message': 'No models needing thumbnail updates found.',
         })
+
+    # Check and reset with no await in between: two runs would share one progress state and stop flag.
+    if get_state()['active']:
+        return web.json_response({'success': False, 'error': 'Another maintenance run is already in progress.'}, status=409)
 
     api = CivitaiAPI(api_key or None)
     loop = asyncio.get_event_loop()
@@ -239,9 +259,7 @@ async def route_update_thumbnails(request):
     maint_reset('thumbnails', total)
 
     # Download thumbnails using aiohttp async session
-    headers = {'User-Agent': 'Civicomfy/1.0'}
-    if api_key:
-        headers['Authorization'] = f'Bearer {api_key}'
+    headers = {'User-Agent': 'Civicomfy/1.0'}  # no API key: thumbnails are public, and a key must not follow a URL read from a sidecar
 
     connector = aiohttp_lib.TCPConnector(limit=4)
     i = 0
@@ -268,15 +286,10 @@ async def route_update_thumbnails(request):
                     continue
 
                 try:
-                    ok, err = await asyncio.wait_for(
-                        _download_image(session, entry['thumb_url'], entry['preview_path']),
-                        timeout=5.0
-                    )
-                except asyncio.TimeoutError:
-                    print(f"[UpdateThumbnail] Timeout downloading {entry['filename']}, skipping")
-                    skipped += 1
-                    maint_update(i + 1, downloaded, skipped, failed)
-                    continue
+                    # The request's own timeout (METADATA_DOWNLOAD_TIMEOUT) applies; a short outer one skipped every large preview.
+                    ok, err = await _download_image(session, entry['thumb_url'], entry['preview_path'])
+                except Exception as e:
+                    ok, err = False, f"{e.__class__.__name__}: {e}"
 
                 if ok:
                     downloaded += 1

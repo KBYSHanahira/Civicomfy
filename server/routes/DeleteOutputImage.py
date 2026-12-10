@@ -31,9 +31,13 @@ async def route_delete_output_image(request):
     """Delete one or more output images by filename + subfolder."""
     try:
         data = await request.json()
+        if not isinstance(data, dict):
+            return web.json_response({"error": "Request body must be a JSON object"}, status=400)
         images = data.get("images", [])
         if not images or not isinstance(images, list):
             return web.json_response({"error": "Missing 'images' list"}, status=400)
+        if not all(isinstance(item, dict) for item in images):
+            return web.json_response({"error": "Each image must be an object"}, status=400)
 
         output_dir = os.path.realpath(_get_output_dir())
 

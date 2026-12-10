@@ -359,7 +359,7 @@ export async function handleGalleryLoad(ui) {
         // A saved subfolder can only be applied once the options exist, so the
         // first load restores it before reading the control.
         if (ui._savedGallerySubfolder !== undefined && ui.gallerySubfolderSelect) {
-            if (ui.gallerySubfolderSelect.querySelector(`option[value="${ui._savedGallerySubfolder}"]`)) {
+            if (Array.from(ui.gallerySubfolderSelect.options).some(o => o.value === ui._savedGallerySubfolder)) {
                 ui.gallerySubfolderSelect.value = ui._savedGallerySubfolder;
                 ui._savedGallerySubfolder = undefined;
             }

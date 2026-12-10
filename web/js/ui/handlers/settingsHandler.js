@@ -189,7 +189,8 @@ export function handleSettingsSave(ui) {
         ui.showToast("Invalid Default Connections (must be 1-16).", "error");
         return;
     }
-    if (ui.settingsDefaultTypeSelect && !ui.settingsDefaultTypeSelect.querySelector(`option[value="${defaultModelType}"]`)) {
+    // With no options (the type list failed to load) there is nothing to validate; the API keys must still be savable.
+    if (ui.settingsDefaultTypeSelect?.options.length && !ui.settingsDefaultTypeSelect.querySelector(`option[value="${defaultModelType}"]`)) {
         ui.showToast("Invalid Default Model Type selected.", "error");
         return;
     }

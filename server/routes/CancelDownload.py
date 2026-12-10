@@ -4,7 +4,7 @@
 import json
 from aiohttp import web
 import server # ComfyUI server instance
-from ..utils import get_request_json
+from ..utils import get_request_json, one_line
 from ...downloader.manager import manager as download_manager
 
 prompt_server = server.PromptServer.instance
@@ -28,7 +28,7 @@ async def route_cancel_download(request):
             })
         else:
             # Might be already completed/failed/cancelled and in history, or invalid ID
-            raise web.HTTPNotFound(reason=f"Download ID {download_id} not found in active queue or running downloads.")
+            raise web.HTTPNotFound(reason=one_line(f"Download ID {download_id} not found in active queue or running downloads."))
 
     except web.HTTPError as http_err:
          # Consistent error handling

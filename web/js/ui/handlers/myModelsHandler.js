@@ -1,6 +1,6 @@
 ﻿import { CivitaiDownloaderAPI } from "../../api/civitai.js";
 import { app } from "../../../../../scripts/app.js";
-import { attachLightboxZoom } from "../../utils/dom.js";
+import { attachLightboxZoom, esc } from "../../utils/dom.js";
 import { sanitizeHtml } from "../../utils/sanitize.js";
 import { getCivitaiDomain, buildCivitaiModelUrl } from "./settingsHandler.js";
 import { typeColor } from "../typeColors.js";
@@ -59,9 +59,11 @@ export async function handleMyModelsLoad(ui) {
     listEl.innerHTML = '<p class="civitai-empty-state"><i class="fas fa-spinner fa-spin"></i> Scanning your model folders…</p>';
     if (countEl) countEl.textContent = '';
 
+    const seq = ui._myModelsLoadSeq = (ui._myModelsLoadSeq || 0) + 1; // a slower earlier response must not overwrite a newer one
     try {
         const filterType = ui.myModelsTypeFilter?.value || '';
         const data = await CivitaiDownloaderAPI.getLocalModels(filterType);
+        if (seq !== ui._myModelsLoadSeq) return;
         if (!data || !Array.isArray(data.models)) {
             throw new Error("Invalid response from server.");
         }
@@ -89,8 +91,9 @@ export async function handleMyModelsLoad(ui) {
         renderMyModels(ui);
 
     } catch (err) {
+        if (seq !== ui._myModelsLoadSeq) return;
         console.error("[Civicomfy] Failed to load local models:", err);
-        listEl.innerHTML = `<p class="civitai-empty-state civitai-empty-state--error"><i class="fas fa-exclamation-triangle"></i> Failed to load models: ${err.message}</p>`;
+        listEl.innerHTML = `<p class="civitai-empty-state civitai-empty-state--error"><i class="fas fa-exclamation-triangle"></i> Failed to load models: ${esc(err.message)}</p>`;
     }
 }
 

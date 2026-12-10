@@ -221,6 +221,7 @@ async def _ensure_thumb(src_path, cache_path, size):
 
     future = loop.create_future()
     _inflight[cache_path] = future
+    result = False  # stays False if this handler is cancelled mid-render, so waiters are released
     try:
         async with _semaphore():
             # Another waiter may have finished it while we queued for a slot.

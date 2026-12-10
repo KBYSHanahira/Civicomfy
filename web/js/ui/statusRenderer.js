@@ -113,13 +113,13 @@ export function renderDownloadList(ui, items, container, emptyMessage) {
     innerHTML += `</div>`;
     innerHTML += `<div class="civitai-download-actions">`;
     if (status === 'queued' || status === 'downloading' || status === 'starting') {
-      innerHTML += `<button class="civitai-button danger small civitai-cancel-button" data-id="${id}" title="Cancel Download"><i class="fas fa-times"></i></button>`;
+      innerHTML += `<button class="civitai-button danger small civitai-cancel-button" data-id="${esc(id)}" title="Cancel Download"><i class="fas fa-times"></i></button>`;
     }
     if (status === 'failed' || status === 'cancelled') {
-      innerHTML += `<button class="civitai-button small civitai-retry-button" data-id="${id}" title="Retry Download"><i class="fas fa-redo"></i></button>`;
+      innerHTML += `<button class="civitai-button small civitai-retry-button" data-id="${esc(id)}" title="Retry Download"><i class="fas fa-redo"></i></button>`;
     }
     if (status === 'completed') {
-      innerHTML += `<button class="civitai-button small civitai-openpath-button" data-id="${id}" title="Open Containing Folder"><i class="fas fa-folder-open"></i></button>`;
+      innerHTML += `<button class="civitai-button small civitai-openpath-button" data-id="${esc(id)}" title="Open Containing Folder"><i class="fas fa-folder-open"></i></button>`;
     }
     innerHTML += `</div>`;
 

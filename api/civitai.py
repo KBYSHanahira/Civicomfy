@@ -5,8 +5,12 @@ import requests
 import json
 from typing import List, Optional, Dict, Any, Union
 
-MEILI_URL = "https://search.civitai.com/multi-search"
-MEILI_AUTH = 'Bearer 8c46eb2508e21db1e9828a97968d91ab1ca1caa5f70a00e88a2ba1e286603b61' #Nothing harmful, everyone have the same meilisearch bearer token. I checked with 3 accounts
+MEILI_URL = "https://civitai.com/api/search/multi-search"  # Civitai's own search proxy; needs no token
+
+def _meili_quote(value) -> str:
+    """A value as a double-quoted Meilisearch filter string."""
+    return '"' + str(value).replace("\\", "\\\\").replace('"', '\\"') + '"'
+
 
 class CivitaiAPI:
     """Simple wrapper for interacting with the Civitai API v1."""
@@ -162,7 +166,7 @@ class CivitaiAPI:
         """
         payload = {"queries": [{"indexUid": "models_v9", "q": "", "filter": [f"id = {int(model_id)}"], "limit": 1}]}
         try:
-            response = requests.post(MEILI_URL, headers={'Content-Type': 'application/json', 'Authorization': MEILI_AUTH},
+            response = requests.post(MEILI_URL, headers={'Content-Type': 'application/json'},
                                      json=payload, timeout=15)
             response.raise_for_status()
             hits = response.json()["results"][0]["hits"]
@@ -176,7 +180,7 @@ class CivitaiAPI:
     def get_base_models_from_search(self) -> List[str]:
         """Every base model name the search index knows, spelled exactly as its filters expect."""
         payload = {"queries": [{"indexUid": "models_v9", "q": "", "limit": 0, "facets": ["versions.baseModel"]}]}
-        response = requests.post(MEILI_URL, headers={'Content-Type': 'application/json', 'Authorization': MEILI_AUTH},
+        response = requests.post(MEILI_URL, headers={'Content-Type': 'application/json'},
                                  json=payload, timeout=15)
         response.raise_for_status()
         return sorted(response.json()["results"][0]["facetDistribution"]["versions.baseModel"])
@@ -189,9 +193,11 @@ class CivitaiAPI:
                             search_mode: str = 'all') -> Optional[Dict[str, Any]]:
         """Searches models using the Civitai Meilisearch endpoint."""
         meili_url = MEILI_URL
-        headers = {'Content-Type': 'application/json', 'Authorization': MEILI_AUTH}
+        headers = {'Content-Type': 'application/json'}
 
-        offset = max(0, (page - 1) * limit)
+        limit = max(1, min(100, int(limit)))
+        page = max(1, int(page))
+        offset = (page - 1) * limit
 
         # Map simple sort terms to Meilisearch syntax
         sort_mapping = {
@@ -216,14 +222,14 @@ class CivitaiAPI:
              # Map internal type keys/display names to API type names if needed,
              # but the provided example uses direct type names like "LORA". Let's assume frontend sends correct names.
              # Ensure proper quoting for string values in the filter.
-             type_filters = [f'"type"="{t}"' for t in types]
+             type_filters = [f'"type"={_meili_quote(t)}' for t in types]
              filter_groups.append(type_filters)
 
         # Base Model Filter Group (OR logic)
         # Use "versions.baseModel" (array field) so that models with multiple versions
         # across different base models are still matched when any version matches.
         if base_models and isinstance(base_models, list) and len(base_models) > 0:
-            base_model_filters = [f'"versions.baseModel"="{bm}"' for bm in base_models]
+            base_model_filters = [f'"versions.baseModel"={_meili_quote(bm)}' for bm in base_models]
             filter_groups.append(base_model_filters)
 
         # NSFW Filter (applied as AND) - Meili typically uses boolean facets or numeric levels

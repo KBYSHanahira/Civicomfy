@@ -55,7 +55,7 @@ export function renderDownloadPreview(ui, data) {
 
   // File chips
   function chip(label) {
-    return label && label !== 'N/A' ? `<span class="cfy-prev-chip">${label}</span>` : '';
+    return label && label !== 'N/A' ? `<span class="cfy-prev-chip">${esc(label)}</span>` : '';
   }
 
   // Split a trained-words string into individual word chips
@@ -99,13 +99,13 @@ export function renderDownloadPreview(ui, data) {
       <select id="civitai-file-select" class="civitai-select" style="margin-top:4px;">
         <option value="">Auto (primary / best)</option>
         ${files.map(f => {
-          const id   = f.id ?? '';
-          const name = (f.name || '').replace(/</g, '&lt;');
+          const id   = esc(f.id ?? '');
+          const name = esc(f.name || '');
           const fmt  = f.format || '';
           const prec = (f.precision || '').toUpperCase();
           const ms   = f.model_size || '';
           const sz   = typeof f.size_kb === 'number' ? ui.formatBytes(f.size_kb * 1024) : '';
-          const label = [fmt, prec, ms, sz].filter(Boolean).join(' · ');
+          const label = esc([fmt, prec, ms, sz].filter(Boolean).join(' · '));
           const dis  = f.downloadable ? '' : 'disabled';
           return `<option value="${id}" ${dis}>${name}${label ? ' — ' + label : ''}${f.downloadable ? '' : ' (unavailable)'}</option>`;
         }).join('')}
@@ -210,9 +210,10 @@ export function renderDownloadPreview(ui, data) {
   }
 
   function copyText(text, btn, toastMsg) {
+    if (!navigator.clipboard) return showCopyToast('Copy failed'); // plain-http pages have no clipboard API
     navigator.clipboard.writeText(text).then(() => {
       showCopyToast(toastMsg || 'Copied!');
-      if (btn) {
+      if (btn && !btn.classList.contains('copied')) {
         btn.classList.add('copied');
         const orig = btn.innerHTML;
         btn.innerHTML = '<i class="fas fa-check"></i> Copied!';

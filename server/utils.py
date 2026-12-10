@@ -2,6 +2,7 @@
 # File: server/utils.py
 # ================================================
 import asyncio
+import ipaddress
 import json
 from typing import Any, Dict, Optional
 from aiohttp import web
@@ -13,10 +14,38 @@ from ..utils.helpers import parse_civitai_input, select_primary_file
 async def get_request_json(request):
     """Safely get JSON data from request."""
     try:
-        return await request.json()
+        data = await request.json()
     except Exception as e:
         print(f"Error parsing request JSON: {e}")
-        raise web.HTTPBadRequest(reason=f"Invalid JSON format: {e}")
+        raise web.HTTPBadRequest(reason="Invalid JSON format")
+    if not isinstance(data, dict):
+        raise web.HTTPBadRequest(reason="Request body must be a JSON object")
+    return data
+
+
+_UPSTREAM_ERRORS = {400: web.HTTPBadRequest, 401: web.HTTPUnauthorized, 403: web.HTTPForbidden, 404: web.HTTPNotFound,
+                    408: web.HTTPRequestTimeout, 429: web.HTTPTooManyRequests, 500: web.HTTPInternalServerError,
+                    502: web.HTTPBadGateway, 503: web.HTTPServiceUnavailable, 504: web.HTTPGatewayTimeout}
+
+
+def upstream_error(result):
+    """HTTP exception class for a failed Civitai API result: its own status when known (401, 429, 5xx ...), else 404."""
+    status = result.get("status_code") if isinstance(result, dict) else None
+    return _UPSTREAM_ERRORS.get(status, web.HTTPNotFound)
+
+
+def one_line(text) -> str:
+    """HTTP reason phrases can't hold a newline (aiohttp raises ValueError), so text from user input or upstream errors goes through this."""
+    return " ".join(str(text).split())
+
+
+def int_field(data: dict, key: str, default: int, low: int, high: int) -> int:
+    """data[key] as an int clamped to [low, high]; 400 if it isn't a number."""
+    try:
+        value = int(data.get(key) if data.get(key) is not None else default)
+    except (TypeError, ValueError):
+        raise web.HTTPBadRequest(reason=f"'{key}' must be a number")
+    return max(low, min(high, value))
 
 async def get_civitai_model_and_version_details(api: CivitaiAPI, model_url_or_id: str, req_version_id: Optional[int]) -> Dict[str, Any]:
     """
@@ -60,7 +89,7 @@ async def get_civitai_model_and_version_details(api: CivitaiAPI, model_url_or_id
             # We might reuse temp_version_info later if this was the specifically requested version
         else:
             err = temp_version_info.get('details', 'Could not find model ID from version') if isinstance(temp_version_info, dict) else 'API error'
-            raise web.HTTPNotFound(reason=f"Could not determine Model ID from Version ID {potential_version_id_from_input}", body=json.dumps({"error": f"Version {potential_version_id_from_input} not found or missing modelId", "details": err}))
+            raise upstream_error(temp_version_info)(reason=f"Could not determine Model ID from Version ID {potential_version_id_from_input}", body=json.dumps({"error": f"Version {potential_version_id_from_input} not found or missing modelId", "details": err}))
 
     # If still no model ID after potential lookup, fail
     if not target_model_id:
@@ -71,7 +100,7 @@ async def get_civitai_model_and_version_details(api: CivitaiAPI, model_url_or_id
     model_info_result = await asyncio.to_thread(api.get_model_info, target_model_id)
     if not model_info_result or "error" in model_info_result:
         err_details = model_info_result.get('details', 'Unknown API error') if isinstance(model_info_result, dict) else 'Unknown API error'
-        raise web.HTTPNotFound(reason=f"Model {target_model_id} not found or API error", body=json.dumps({"error": f"Model {target_model_id} not found or API error", "details": err_details}))
+        raise upstream_error(model_info_result)(reason=f"Model {target_model_id} not found or API error", body=json.dumps({"error": f"Model {target_model_id} not found or API error", "details": err_details}))
     model_info = model_info_result # Store the successfully fetched model info
 
     # --- 4. Determine and Fetch Version Info for File Details ---
@@ -87,7 +116,7 @@ async def get_civitai_model_and_version_details(api: CivitaiAPI, model_url_or_id
             version_info_result = await asyncio.to_thread(api.get_model_version_info, target_version_id)
             if not version_info_result or "error" in version_info_result:
                 err_details = version_info_result.get('details', 'Unknown API error') if isinstance(version_info_result, dict) else 'Unknown API error'
-                raise web.HTTPNotFound(reason=f"Specified Version {target_version_id} not found or API error", body=json.dumps({"error": f"Version {target_version_id} not found or API error", "details": err_details}))
+                raise upstream_error(version_info_result)(reason=f"Specified Version {target_version_id} not found or API error", body=json.dumps({"error": f"Version {target_version_id} not found or API error", "details": err_details}))
             version_info_to_use = version_info_result
     else:
         # No specific version requested, find latest/default from model_info
@@ -153,3 +182,17 @@ async def get_civitai_model_and_version_details(api: CivitaiAPI, model_url_or_id
         "target_model_id": target_model_id,        # Resolved model ID
         "target_version_id": target_version_id,    # Resolved version ID (specific or latest)
     }
+
+_PROXY_HEADERS = ("X-Forwarded-For", "X-Real-IP", "Forwarded", "X-Forwarded-Host", "CF-Connecting-IP", "True-Client-IP")
+
+
+def is_same_machine(request) -> bool:
+    """True only for a loopback request with no proxy headers: a proxy on this machine forwards other people's
+    requests from 127.0.0.1, so any forwarding header means no."""
+    try:
+        peer = (request.remote or "").split("%", 1)[0]
+        if not peer or not ipaddress.ip_address(peer).is_loopback:
+            return False
+    except ValueError:
+        return False
+    return not any(h in request.headers for h in _PROXY_HEADERS)

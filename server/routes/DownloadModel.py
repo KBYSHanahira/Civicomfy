@@ -9,10 +9,10 @@ import re
 from aiohttp import web
 
 import server # ComfyUI server instance
-from ..utils import get_request_json
+from ..utils import get_request_json, int_field, one_line, upstream_error
 from ...downloader.manager import manager as download_manager
 from ...api.civitai import CivitaiAPI
-from ...utils.helpers import get_model_dir, parse_civitai_input, sanitize_filename, select_primary_file
+from ...utils.helpers import EXECUTABLE_EXTENSIONS, get_model_dir, parse_civitai_input, sanitize_filename, select_primary_file
 from ...config import METADATA_SUFFIX, PREVIEW_SUFFIX
 
 prompt_server = server.PromptServer.instance
@@ -39,7 +39,7 @@ async def route_download_model(request):
         # Optional file selection overrides
         req_file_id = data.get("file_id")
         req_file_name_contains = (data.get("file_name_contains") or "").strip()
-        num_connections = max(1, min(16, int(data.get("num_connections") or 1)))
+        num_connections = int_field(data, "num_connections", 1, 1, 16)
         force_redownload = bool(data.get("force_redownload", False))
         deep_subfolder_check = bool(data.get("deep_subfolder_check", False))
         api_key = data.get("api_key", "") # Get API key from frontend settings
@@ -98,7 +98,7 @@ async def route_download_model(request):
                 # Handle API error or not found for version ID
                 err_details = version_info_result.get('details') if isinstance(version_info_result, dict) else "Unknown API error"
                 status_code = version_info_result.get('status_code', 500) if isinstance(version_info_result, dict) else 500
-                raise web.HTTPNotFound(reason=f"Civitai API Error: Version {target_version_id} not found or API error. Details: {err_details}",
+                raise upstream_error(version_info_result)(reason=one_line(f"Civitai API Error: Version {target_version_id} not found or API error. Details: {err_details}"),
                                        body=json.dumps({"error": f"Version {target_version_id} not found or API error", "details": err_details}))
 
         elif target_model_id:
@@ -137,7 +137,7 @@ async def route_download_model(request):
                 # Handle API error or not found for model ID
                 err_details = model_info_result.get('details') if isinstance(model_info_result, dict) else "Unknown API error"
                 status_code = model_info_result.get('status_code', 500) if isinstance(model_info_result, dict) else 500
-                raise web.HTTPNotFound(reason=f"Civitai API Error: Model {target_model_id} not found or API error. Details: {err_details}",
+                raise upstream_error(model_info_result)(reason=one_line(f"Civitai API Error: Model {target_model_id} not found or API error. Details: {err_details}"),
                                        body=json.dumps({"error": f"Model {target_model_id} not found or API error", "details": err_details}))
 
         else:
@@ -188,7 +188,7 @@ async def route_download_model(request):
                 if not primary_file:
                     raise web.HTTPNotFound(reason=f"File with id {req_file_id_int} not found or not downloadable in version {target_version_id}.")
             except ValueError:
-                raise web.HTTPBadRequest(reason=f"Invalid 'file_id' value: {req_file_id}")
+                raise web.HTTPBadRequest(reason=one_line(f"Invalid 'file_id' value: {req_file_id}"))
 
         # If not selected by ID, try selecting by partial name match (e.g., 'fp16', 'fp8')
         if primary_file is None and req_file_name_contains:
@@ -216,7 +216,7 @@ async def route_download_model(request):
             print(f"[Server Download] Error: Selected primary file data is invalid or missing URL: {primary_file}")
             raise web.HTTPInternalServerError(reason=f"Selected file data is invalid for version {target_version_id}.")
 
-        print(f"[Server Download] Selected file: Name='{primary_file.get('name', 'N/A')}', Type='{primary_file.get('type', 'N/A')}', SizeKB={primary_file.get('sizeKB')}, Format={primary_file.get('metadata', {}).get('format')}, Size={primary_file.get('metadata', {}).get('size')}")
+        print(f"[Server Download] Selected file: Name='{primary_file.get('name', 'N/A')}', Type='{primary_file.get('type', 'N/A')}', SizeKB={primary_file.get('sizeKB')}, Format={(primary_file.get('metadata') or {}).get('format')}, Size={(primary_file.get('metadata') or {}).get('size')}")
 
         file_id = primary_file.get("id") # May not be present, but useful for logging/metadata
 
@@ -246,6 +246,8 @@ async def route_download_model(request):
             if not ext:
                 _, api_ext = os.path.splitext(api_filename)
                 ext = api_ext or ".safetensors"
+            if ext.lower() in EXECUTABLE_EXTENSIONS:
+                raise web.HTTPBadRequest(reason="Custom filename can't use an executable file extension.")
             final_filename = base + ext
 
         # Get the target base directory for the selected model type, allow explicit root
@@ -270,7 +272,7 @@ async def route_download_model(request):
             os.makedirs(output_dir, exist_ok=True)
             print(f"[Server Download] Ensured output directory exists: {output_dir}")
         except OSError as e:
-            raise web.HTTPInternalServerError(reason=f"Could not create subdirectory: {e}")
+            raise web.HTTPInternalServerError(reason=one_line(f"Could not create subdirectory: {e}"))
         output_path = os.path.join(output_dir, final_filename)
 
         # Construct corresponding metadata/preview paths

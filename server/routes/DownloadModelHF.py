@@ -9,10 +9,10 @@ import traceback
 from aiohttp import web
 
 import server  # ComfyUI server instance
-from ..utils import get_request_json
+from ..utils import get_request_json, int_field, one_line
 from ...downloader.manager import manager as download_manager
 from ...api.huggingface import HuggingFaceAPI
-from ...utils.helpers import get_model_dir, sanitize_filename
+from ...utils.helpers import EXECUTABLE_EXTENSIONS, get_model_dir, sanitize_filename
 from ...config import METADATA_SUFFIX, PREVIEW_SUFFIX
 
 prompt_server = server.PromptServer.instance
@@ -29,7 +29,7 @@ async def route_download_model_hf(request):
         explicit_save_root = (data.get("save_root") or "").strip()
         custom_filename_input = (data.get("custom_filename") or "").strip()
         selected_subdir = (data.get("subdir") or "").strip()
-        num_connections = max(1, min(16, int(data.get("num_connections") or 1)))
+        num_connections = int_field(data, "num_connections", 1, 1, 16)
         force_redownload = bool(data.get("force_redownload", False))
         deep_subfolder_check = bool(data.get("deep_subfolder_check", False))
         hf_token = (data.get("hf_token") or "").strip()
@@ -41,7 +41,7 @@ async def route_download_model_hf(request):
         api = HuggingFaceAPI(hf_token or None)
         parsed = api.parse_hf_url(hf_url)
         if not parsed.get("valid"):
-            raise web.HTTPBadRequest(reason=parsed.get("error", "Invalid HuggingFace URL"))
+            raise web.HTTPBadRequest(reason=one_line(parsed.get("error", "Invalid HuggingFace URL")))
 
         repo_id: str = parsed["repo_id"]
         filename: str = parsed["filename"]
@@ -54,7 +54,7 @@ async def route_download_model_hf(request):
         # --- Verify the file is accessible and get its size ---
         file_info = await asyncio.to_thread(api.get_file_info, download_url)
         if not file_info.get("success"):
-            raise web.HTTPBadRequest(reason=file_info.get("error", "Could not access HuggingFace file"))
+            raise web.HTTPBadRequest(reason=one_line(file_info.get("error", "Could not access HuggingFace file")))
 
         known_size: int | None = file_info.get("size")
 
@@ -65,6 +65,8 @@ async def route_download_model_hf(request):
             if not ext:
                 _, api_ext = os.path.splitext(filename)
                 safe_name = base + (api_ext or "")
+            if os.path.splitext(safe_name)[1].lower() in EXECUTABLE_EXTENSIONS:
+                raise web.HTTPBadRequest(reason="Custom filename can't use an executable file extension.")
             final_filename = safe_name
         else:
             final_filename = sanitize_filename(filename)
@@ -96,7 +98,7 @@ async def route_download_model_hf(request):
         try:
             os.makedirs(output_dir, exist_ok=True)
         except OSError as exc:
-            raise web.HTTPInternalServerError(reason=f"Could not create output directory: {exc}")
+            raise web.HTTPInternalServerError(reason=one_line(f"Could not create output directory: {exc}"))
 
         output_path = os.path.join(output_dir, final_filename)
 
@@ -213,7 +215,7 @@ async def route_download_model_hf(request):
         raise
     except Exception as exc:
         print(f"[Server Download HF] Unexpected error: {exc}\n{traceback.format_exc()}")
-        raise web.HTTPInternalServerError(reason=str(exc))
+        raise web.HTTPInternalServerError(reason=one_line(exc))
 
 
 @prompt_server.routes.post("/civitai/get_model_details_hf")
@@ -251,4 +253,4 @@ async def route_get_model_details_hf(request):
         raise
     except Exception as exc:
         print(f"[Server GetDetails HF] Unexpected error: {exc}\n{traceback.format_exc()}")
-        raise web.HTTPInternalServerError(reason=str(exc))
+        raise web.HTTPInternalServerError(reason=one_line(exc))

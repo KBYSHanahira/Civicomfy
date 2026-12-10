@@ -1,13 +1,14 @@
 # ================================================
 # File: server/routes/GetModelDirs.py
 # ================================================
+import asyncio
 import os
 import re
 import json
 from aiohttp import web
 
 import server  # ComfyUI server instance
-from ...utils.helpers import get_model_dir, sanitize_filename
+from ...utils.helpers import get_default_model_dir, get_model_dir, load_dir_overrides, sanitize_filename
 from ...config import PLUGIN_ROOT
 import folder_paths
 
@@ -27,15 +28,6 @@ def _load_custom_roots():
         print(f"[Civicomfy] Warning: Failed to load custom roots: {e}")
     return {}
 
-def _save_custom_roots(data):
-    try:
-        with open(CUSTOM_ROOTS_FILE, 'w', encoding='utf-8') as f:
-            json.dump(data, f, indent=2)
-        return True
-    except Exception as e:
-        print(f"[Civicomfy] Error writing custom roots file: {e}")
-        return False
-
 def _get_all_roots_for_type(model_type: str):
     model_type = (model_type or '').lower().strip()
     roots = []
@@ -51,10 +43,15 @@ def _get_all_roots_for_type(model_type: str):
             if d:
                 roots.append(os.path.abspath(d))
     except Exception:
-        # Fallback to our main model dir for type
-        d = get_model_dir(model_type)
-        if d:
-            roots.append(os.path.abspath(d))
+        # Unknown to ComfyUI: use our default folder for the type, without creating it on a GET
+        try:
+            roots.append(os.path.abspath(get_default_model_dir(model_type, ensure=False)))
+        except ValueError:
+            pass
+
+    override = load_dir_overrides().get(model_type)  # a folder chosen on the Directories page
+    if override and os.path.abspath(override) not in roots:
+        roots.append(os.path.abspath(override))
 
     custom = _load_custom_roots().get(model_type, [])
     for p in custom:
@@ -85,9 +82,10 @@ def _is_within(child: str, parent: str) -> bool:
         parent_r = os.path.realpath(os.path.abspath(parent))
     except Exception:
         return False
-    if child_r == parent_r:
-        return True
-    return child_r.startswith(parent_r + os.sep)
+    try:
+        return os.path.commonpath([child_r, parent_r]) == parent_r  # also right for a drive root like D:\
+    except ValueError:  # different drives
+        return False
 
 def _resolve_allowed_root(model_type: str, requested_root: str):
     """Resolve the base directory to use, confining any client-supplied root.
@@ -148,7 +146,7 @@ async def route_get_model_dirs(request):
         base_dir, err = _resolve_allowed_root(model_type, root)
         if err:
             return web.json_response({"error": err}, status=400)
-        subdirs = _list_subdirs(base_dir)
+        subdirs = await asyncio.to_thread(_list_subdirs, base_dir)
         return web.json_response({
             "model_type": model_type,
             "base_dir": base_dir,
@@ -162,6 +160,8 @@ async def route_create_model_dir(request):
     """Create a new subdirectory under a model type's base directory."""
     try:
         data = await request.json()
+        if not isinstance(data, dict):
+            return web.json_response({"error": "Request body must be a JSON object"}, status=400)
         model_type = (data.get("model_type") or "checkpoint").lower().strip()
         new_dir = (data.get("new_dir") or "").strip()
         if not new_dir:
@@ -198,6 +198,8 @@ async def route_create_model_type(request):
     """Create a new first-level folder under the main models directory."""
     try:
         data = await request.json()
+        if not isinstance(data, dict):
+            return web.json_response({"error": "Request body must be a JSON object"}, status=400)
         name = (data.get("name") or "").strip()
         if not name:
             return web.json_response({"error": "Missing 'name'"}, status=400)
@@ -228,34 +230,11 @@ async def route_create_model_type(request):
 async def route_get_model_roots(request):
     """Return all known root directories for a model type (ComfyUI + plugin custom roots)."""
     model_type = request.query.get("type", "checkpoint").lower().strip()
-    roots = _get_all_roots_for_type(model_type)
+    try:
+        roots = _get_all_roots_for_type(model_type)
+    except Exception as e:
+        return web.json_response({"error": "Failed to list roots", "details": str(e)}, status=500)
     return web.json_response({
         "model_type": model_type,
         "roots": roots,
     })
-
-@prompt_server.routes.post("/civitai/create_root")
-async def route_create_model_root(request):
-    """Create a new root directory for a model type and register it in plugin config.
-       Note: ComfyUI may require restart to recognize this root globally; the plugin uses it immediately.
-    """
-    try:
-        data = await request.json()
-        model_type = (data.get("model_type") or "checkpoint").lower().strip()
-        abs_path = (data.get("path") or "").strip()
-        if not abs_path:
-            return web.json_response({"error": "Missing 'path'"}, status=400)
-        # Normalize to absolute path
-        abs_path = os.path.abspath(abs_path)
-        # Create directory if missing
-        os.makedirs(abs_path, exist_ok=True)
-        roots = _load_custom_roots()
-        current = roots.get(model_type, [])
-        if abs_path not in current:
-            current.append(abs_path)
-            roots[model_type] = current
-            if not _save_custom_roots(roots):
-                return web.json_response({"error": "Failed to persist custom root"}, status=500)
-        return web.json_response({"success": True, "path": abs_path})
-    except Exception as e:
-        return web.json_response({"error": "Failed to create root", "details": str(e)}, status=500)
