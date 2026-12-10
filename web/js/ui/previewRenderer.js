@@ -32,8 +32,10 @@ export function renderDownloadPreview(ui, data) {
   const thumbnail    = data.thumbnail_url || PLACEHOLDER_IMAGE_URL;
 
   // Gallery images: prefer previewImages array, fall back to thumbnail
-  const galleryImgs = previewImages.length > 0
-    ? previewImages
+  // Videos can't be shown in the <img> gallery, so they are left out.
+  const stillImages = previewImages.filter(img => img && img.type !== 'video');
+  const galleryImgs = stillImages.length > 0
+    ? stillImages
     : [{ url: thumbnail, nsfwLevel }];
 
   function isImgBlurred(img) {

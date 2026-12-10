@@ -472,7 +472,8 @@ function _renderBrowseInfoModal(ui, hit) {
         .filter(img => shouldBlurGlobal ? Number(img.nsfwLevel ?? 0) < blurMinLevel : true)
         .filter(img => img.url)
         .slice(0, 12);
-    if (images.length === 0 && hit.thumbnailUrl) images = [{ url: hit.thumbnailUrl, type: 'image' }];
+    // The thumbnail is the first image, which may be the mature one that was just filtered out.
+    if (images.length === 0 && hit.thumbnailUrl && !shouldBlurGlobal) images = [{ url: hit.thumbnailUrl, type: 'image' }];
 
     const allTrainedWords = [...new Set(
         allVersions.flatMap(v => v.trainedWords || [])
@@ -481,6 +482,7 @@ function _renderBrowseInfoModal(ui, hit) {
     )];
 
     const exampleImages = (hit.images || [])
+        .filter(img => shouldBlurGlobal ? Number(img?.nsfwLevel ?? 0) < blurMinLevel : true)
         .filter(img => typeof img?.meta?.prompt === 'string' && img.meta.prompt.trim())
         .slice(0, 4);
 

@@ -111,7 +111,7 @@ async def route_download_model_hf(request):
                     "message": f"File already exists: {final_filename}",
                     "details": {"filename": final_filename, "output_path": output_path},
                 })
-            elif known_size and existing_size != known_size:
+            elif known_size:
                 return web.json_response({
                     "status": "exists_size_mismatch",
                     "message": (
@@ -119,6 +119,12 @@ async def route_download_model_hf(request):
                         f"({existing_size} vs {known_size} bytes). "
                         "Use Force Re-download to replace it."
                     ),
+                    "details": {"filename": final_filename, "output_path": output_path},
+                })
+            else:  # remote size unknown: don't overwrite a file we can't compare
+                return web.json_response({
+                    "status": "exists",
+                    "message": f"File already exists: {final_filename}",
                     "details": {"filename": final_filename, "output_path": output_path},
                 })
 

@@ -93,7 +93,7 @@ export async function handleRetryDownload(ui, downloadId, button) {
     button.innerHTML = '<i class="fas fa-spinner fa-spin"></i>';
     button.title = "Retrying...";
     try {
-        const result = await CivitaiDownloaderAPI.retryDownload(downloadId);
+        const result = await CivitaiDownloaderAPI.retryDownload(downloadId, ui.settings?.apiKey || '');
         if (result.success) {
             ui.showToast(result.message || `Retry queued successfully!`, 'success');
             if (ui.settings.autoOpenStatusTab) ui.switchTab('status');

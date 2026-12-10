@@ -34,6 +34,7 @@ class DownloadManager:
         self.active_downloads: Dict[str, Dict[str, Any]] = {} # {download_id: download_info}
         # History now stores more complete dictionaries for retry functionality
         self.history: List[Dict[str, Any]] = []
+        self._retrying: set = set() # original ids being retried, so a double click queues one download
         self.lock: threading.Lock = threading.Lock()
         self.max_concurrent: int = max(1, max_concurrent)
         self.running: bool = True
@@ -707,8 +708,20 @@ class DownloadManager:
                  print(f"[Manager] Download {download_id} completed ('{filename}'). Manual ComfyUI refresh may be needed for model list.")
 
     # --- NEW: Retry Download Method ---
-    def retry_download(self, original_download_id: str) -> Dict[str, Any]:
-        """Finds a failed/cancelled download in history and re-queues it."""
+    def retry_download(self, original_download_id: str, api_key: Optional[str] = None) -> Dict[str, Any]:
+        """Finds a failed/cancelled download in history and re-queues it. `api_key` fills in for one that history
+        doesn't keep (it is never written to disk), e.g. after a restart."""
+        with self.lock:
+            if original_download_id in self._retrying:
+                return {"success": False, "error": "This download is already being retried."}
+            self._retrying.add(original_download_id)
+        try:
+            return self._retry_download(original_download_id, api_key)
+        finally:
+            with self.lock:
+                self._retrying.discard(original_download_id)
+
+    def _retry_download(self, original_download_id: str, api_key: Optional[str]) -> Dict[str, Any]:
         with self.lock:
             # Find the original download info in history
             original_info = next((item for item in self.history if item.get("id") == original_download_id), None)
@@ -741,6 +754,8 @@ class DownloadManager:
             # --- Crucially: Set force_redownload to True for retry ---
             # This ensures it overwrites the potentially corrupted/partial file from the previous attempt.
             retry_info["force_redownload"] = True
+            if api_key and not retry_info.get("api_key"):
+                retry_info["api_key"] = api_key
 
             # --- Validate required fields for queuing (redundant check, but safe) ---
             required_for_retry = [

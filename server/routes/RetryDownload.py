@@ -27,7 +27,7 @@ async def route_retry_download(request):
 
         print(f"[API Route /civitai/retry] Received retry request for ID: {download_id}")
         # Call manager method (which handles locking)
-        result = await asyncio.to_thread(download_manager.retry_download, download_id) # Run sync manager method in thread
+        result = await asyncio.to_thread(download_manager.retry_download, download_id, data.get("api_key") if isinstance(data.get("api_key"), str) else None) # Run sync manager method in thread
 
         status_code = 200 if result.get("success") else 404 if "not found" in result.get("error", "").lower() else 400
         return web.json_response(result, status=status_code)

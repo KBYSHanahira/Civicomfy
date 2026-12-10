@@ -141,7 +141,7 @@ def _resolve_model_preview(rel_path):
 
 def _cache_path(src_path, size, mtime):
     digest = hashlib.sha1(
-        f"{os.path.normcase(src_path)}|{size}|{int(mtime)}".encode('utf-8')
+        f"{os.path.normcase(src_path)}|{size}|{mtime}".encode('utf-8')
     ).hexdigest()
     return os.path.join(CACHE_DIR, f"{digest}.webp")
 
@@ -170,7 +170,12 @@ def _render_thumb(src_path, dest_path, size):
         # Write to a temp name first so a crash mid-encode cannot leave a
         # truncated file that would be served as a valid cache hit forever.
         tmp_path = f"{dest_path}.{os.getpid()}.tmp"
-        img.save(tmp_path, format='WEBP', quality=WEBP_QUALITY, method=4)
+        try:
+            img.save(tmp_path, format='WEBP', quality=WEBP_QUALITY, method=4)
+        except Exception:
+            if os.path.exists(tmp_path):
+                os.remove(tmp_path)
+            raise
 
     os.replace(tmp_path, dest_path)
 
@@ -252,7 +257,8 @@ def _requested_size(query):
 async def _serve_thumb(src_path, size):
     """Shared tail of both routes: generate if needed, then serve the cache."""
     try:
-        mtime = os.path.getmtime(src_path)
+        stat = os.stat(src_path)
+        mtime = f"{stat.st_mtime_ns}-{stat.st_size}"  # whole-second mtime kept a stale thumbnail after a quick overwrite
     except OSError:
         return web.Response(status=404, text="Image not found")
 

@@ -136,11 +136,11 @@ export class CivitaiDownloaderAPI {
     return await this._request(`/civitai/model_roots?type=${q}`);
   }
 
-  static async retryDownload(downloadId) {
+  static async retryDownload(downloadId, apiKey = '') {
     return await this._request("/civitai/retry", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ download_id: downloadId }),
+      body: JSON.stringify({ download_id: downloadId, api_key: apiKey }),
     });
   }
 

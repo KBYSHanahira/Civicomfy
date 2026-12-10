@@ -83,6 +83,19 @@ export function loadAndApplySettings(ui) {
     ui.applySettings();
 }
 
+// The API key and HF token live in localStorage: a cookie is sent to the server with every request and
+// can be read from any script on the page.
+const SECRETS_STORAGE_KEY = 'civicomfy_secrets';
+const SECRET_FIELDS = ['apiKey', 'hfToken'];
+
+function loadSecrets() {
+    try {
+        return JSON.parse(localStorage.getItem(SECRETS_STORAGE_KEY)) || {};
+    } catch (e) {
+        return {};
+    }
+}
+
 export function loadSettingsFromCookie(ui) {
     const defaults = ui.getDefaultSettings();
     const cookieValue = getCookie(SETTINGS_COOKIE_NAME);
@@ -90,22 +103,34 @@ export function loadSettingsFromCookie(ui) {
     if (cookieValue) {
         try {
             const loadedSettings = JSON.parse(cookieValue);
-            return { ...defaults, ...loadedSettings };
+            // Keys saved by earlier versions are still in the cookie; the next save moves them to localStorage.
+            return { ...defaults, ...loadedSettings, ...loadSecrets() };
         } catch (e) {
             console.error("Failed to parse settings cookie:", e);
-            return defaults;
+            return { ...defaults, ...loadSecrets() };
         }
     }
-    return defaults;
+    return { ...defaults, ...loadSecrets() };
 }
 
 export function saveSettingsToCookie(ui) {
     try {
-        const settingsString = JSON.stringify(ui.settings);
+        const secrets = {};
+        const rest = { ...ui.settings };
+        for (const field of SECRET_FIELDS) {
+            secrets[field] = rest[field] || '';
+            delete rest[field];
+        }
+        const settingsString = JSON.stringify(rest);
         setCookie(SETTINGS_COOKIE_NAME, settingsString, 365);
+        localStorage.setItem(SECRETS_STORAGE_KEY, JSON.stringify(secrets));
+        // A blocked or oversized cookie is dropped silently, so read both back before saying it worked.
+        if (getCookie(SETTINGS_COOKIE_NAME) !== settingsString || loadSecrets().apiKey !== secrets.apiKey) {
+            throw new Error("The browser did not keep the settings.");
+        }
         ui.showToast('Settings saved successfully!', 'success');
     } catch (e) {
-        console.error("Failed to save settings to cookie:", e);
+        console.error("Failed to save settings:", e);
         ui.showToast('Error saving settings', 'error');
     }
 }

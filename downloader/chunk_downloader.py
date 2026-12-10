@@ -86,6 +86,7 @@ class ChunkDownloader:
         # Thread management
         self.threads = []
         self.lock = threading.Lock()
+        self._url_refresh_lock = threading.Lock()
         self.cancel_event = threading.Event()
         # True only when the *user* asked to stop; internal aborts (network
         # failures, bad ranges) also set cancel_event but must stay 'failed'.
@@ -251,13 +252,25 @@ class ChunkDownloader:
             if self._last_downloaded_bytes > self.downloaded:
                 self._last_downloaded_bytes = self.downloaded
 
+    def _refresh_url(self, rejected_url: str) -> bool:
+        """The redirect target (a signed CDN link) may expire during a long download: get a fresh one from the original
+        URL. False when the rejected URL was already the original, i.e. there is nothing new to try."""
+        with self._url_refresh_lock:
+            if self.url != rejected_url:
+                return True  # another segment already refreshed it
+            if rejected_url == self.initial_url:
+                return False
+            self._get_range_support_and_url()
+            return self.url != rejected_url
+
     def download_segment(self, segment_index: int, start_byte: int, end_byte: int):
         """Downloads a specific segment of the file."""
         part_file_path = self.temp_dir / f"part_{segment_index}"
-        request_headers = self._get_request_headers(self.url, add_range=f'bytes={start_byte}-{end_byte}')
         retries = 3
         
         for current_try in range(retries):
+            segment_url = self.url
+            request_headers = self._get_request_headers(segment_url, add_range=f'bytes={start_byte}-{end_byte}')
             if self.is_cancelled:
                 print(f"[Downloader {self.download_id}] Segment {segment_index} cancelled before request (Try {current_try+1}).")
                 # Ensure error is set if not already
@@ -267,7 +280,7 @@ class ChunkDownloader:
             response = None
             bytes_written_this_segment = 0
             try:
-                response = requests.get(self.url, headers=request_headers, stream=True, timeout=self.DOWNLOAD_TIMEOUT)
+                response = requests.get(segment_url, headers=request_headers, stream=True, timeout=self.DOWNLOAD_TIMEOUT)
                 response.raise_for_status()
                 if response.status_code != 206:
                     # The server ignored Range and is sending the whole file: every segment would download all of it.
@@ -307,6 +320,9 @@ class ChunkDownloader:
                 error_msg_detail = _http_error_detail(e)
                 status_code = getattr(getattr(e, 'response', None), 'status_code', None)
                 # Retrying cannot change these: the account is refused or the range is wrong.
+                if status_code in (401, 403) and self._refresh_url(segment_url):
+                    print(f"[Downloader {self.download_id}] Segment {segment_index}: download link was refused, using a fresh one.")
+                    continue
                 if status_code in (401, 403, 416):
                     self.abort(f"Segment {segment_index} failed: {error_msg_detail}")
                     return
