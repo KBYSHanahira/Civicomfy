@@ -3,6 +3,7 @@
 import { attachLightboxZoom, esc } from "../utils/dom.js";
 import { sanitizeHtml } from "../utils/sanitize.js";
 import { buildCivitaiModelUrl } from "./handlers/settingsHandler.js";
+import { loadRequirements } from "./requirementsRenderer.js";
 
 const PLACEHOLDER_IMAGE_URL = `/extensions/Civicomfy/images/placeholder.jpeg`;
 
@@ -163,6 +164,8 @@ export function renderDownloadPreview(ui, data) {
 
         ${filesDropdown}
 
+        <div id="cfy-needed" class="cfy-prev-box" hidden></div>
+
         ${buildTriggerWordsHtml()}
 
         ${tags.length > 0 ? `
@@ -197,6 +200,7 @@ export function renderDownloadPreview(ui, data) {
     </div>`;
 
   ui.downloadPreviewArea.innerHTML = html;
+  loadRequirements(ui, ui.downloadPreviewArea.querySelector('#cfy-needed'), baseModel, modelType);
 
   // ── Copy helpers ────────────────────────────────────────────
   function showCopyToast(msg) {

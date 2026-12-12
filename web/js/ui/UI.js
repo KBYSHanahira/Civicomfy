@@ -6,6 +6,8 @@ import { handleBrowseLoad } from "./handlers/browseHandler.js";
 import { handleSettingsSave, loadAndApplySettings, loadSettingsFromCookie, saveSettingsToCookie, applySettings, getDefaultSettings, saveBrowseSettings, loadBrowseSettings, saveMyModelsSettings, loadMyModelsSettings, loadDirectorySettings, saveDirectorySettings, loadThemePreference, saveThemePreference, saveGallerySettings, loadGallerySettings } from "./handlers/settingsHandler.js";
 import { startStatusUpdates, stopStatusUpdates, updateStatus, handleCancelDownload, handleRetryDownload, handleOpenPath, handleClearHistory } from "./handlers/statusHandler.js";
 import { handleMyModelsLoad, renderMyModels, handleMyModelOpenOnCivit, handleMyModelViewDetail, handleMyModelDelete } from "./handlers/myModelsHandler.js";
+import { initUploadTab } from "./handlers/uploadHandler.js";
+import { initMyPostsTab } from "./handlers/myPostsHandler.js";
 import { handleGalleryLoad, renderGalleryGrid, openGalleryLightbox, closeGalleryLightbox, lightboxPrev, lightboxNext, toggleGallerySelect, updateGallerySelectionBar, deleteSelectedGallery, downloadSelectedGallery, deleteGalleryImage, downloadCurrentLightboxImage, deleteCurrentLightboxImage } from "./handlers/galleryHandler.js";
 import { renderDownloadList } from "./statusRenderer.js";
 import { renderBrowseCards, showBrowseCardInfo } from "./searchRenderer.js";
@@ -654,6 +656,12 @@ export class CivitaiDownloaderUI {
                 this._galleryPage = 1;
                 this.handleGalleryLoad();
             }
+        }
+        else if (tabId === 'upload') {
+            if (!this._post) initUploadTab(this);
+        }
+        else if (tabId === 'myposts') {
+            if (!this._myPosts) initMyPostsTab(this);
         }
         else if (tabId === 'settings') { this.applySettings(); }
         else if (tabId === 'directory') { this.loadDirectorySettings(); }

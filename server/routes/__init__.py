@@ -30,5 +30,8 @@ from . import Thumbnails
 from . import DeleteOutputImage
 from . import SystemStats
 from . import TagAutocomplete
+from . import UploadToCivitai
+from . import MyCivitaiPosts
+from . import ModelRequirements
 
 print("[Civicomfy] All server route modules loaded.")

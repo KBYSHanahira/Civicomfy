@@ -1,5 +1,6 @@
 import { CivitaiDownloaderAPI } from "../../api/civitai.js";
 import { esc } from "../../utils/dom.js";
+import { queueRequirements } from "../requirementsRenderer.js";
 
 // Returns true when the URL looks like a HuggingFace file link.
 function isHuggingFaceUrl(input) {
@@ -170,6 +171,7 @@ export async function handleDownloadSubmit(ui) {
             console.warn("Unexpected success response from /civitai/download:", result);
             ui.showToast(`Unexpected status: ${result.status} - ${result.message || ''}`, 'info');
         }
+        await queueRequirements(ui);
     } catch (error) {
         const message = `Download failed: ${error.details || error.message || 'Unknown error'}`;
         console.error("Download Submit Error:", error);

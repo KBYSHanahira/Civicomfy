@@ -1,0 +1,92 @@
+{
+  "Anima": [
+    {
+      "name": "Qwen3 0.6B text encoder",
+      "kind": "Text encoder",
+      "directory": "text_encoders",
+      "model_type": "text_encoders",
+      "file": "qwen_3_06b_base.safetensors",
+      "url": "https://huggingface.co/circlestone-labs/Anima/resolve/main/split_files/text_encoders/qwen_3_06b_base.safetensors",
+      "optional": false,
+      "also": []
+    },
+    {
+      "name": "Qwen Image VAE",
+      "kind": "VAE",
+      "directory": "vae",
+      "model_type": "vae",
+      "file": "qwen_image_vae.safetensors",
+      "url": "https://huggingface.co/circlestone-labs/Anima/resolve/main/split_files/vae/qwen_image_vae.safetensors",
+      "optional": false,
+      "also": []
+    },
+    {
+      "name": "Anima Turbo LoRA",
+      "kind": "LoRA",
+      "directory": "loras",
+      "model_type": "lora",
+      "file": "anima-turbo-lora-v0.2.safetensors",
+      "url": "https://huggingface.co/circlestone-labs/Anima-Official-LoRAs/resolve/main/anima-turbo-lora-v0.2.safetensors",
+      "optional": true,
+      "also": []
+    }
+  ],
+  "MOSS Image": [
+    {
+      "name": "Qwen3.5 9B text encoder",
+      "kind": "Text encoder",
+      "directory": "text_encoders",
+      "model_type": "text_encoders",
+      "file": "qwen3.5_9b_w4a8_gptq.safetensors",
+      "url": "https://huggingface.co/Comfy-Org/MOSS-Image/resolve/main/text_encoders/qwen3.5_9b_w4a8_gptq.safetensors",
+      "optional": false,
+      "also": [
+        "qwen3.5_9b_int8_convrot.safetensors"
+      ]
+    },
+    {
+      "name": "Flux.2 VAE (small)",
+      "kind": "VAE",
+      "directory": "vae",
+      "model_type": "vae",
+      "file": "flux2-vae_small.safetensors",
+      "url": "https://huggingface.co/Comfy-Org/MOSS-Image/resolve/main/vae/flux2-vae_small.safetensors",
+      "optional": false,
+      "also": [
+        "flux2-vae.safetensors"
+      ]
+    }
+  ],
+  "Qwen": [
+    {
+      "name": "Qwen2.5-VL 7B text encoder",
+      "kind": "Text encoder",
+      "directory": "text_encoders",
+      "model_type": "text_encoders",
+      "file": "qwen_2.5_vl_7b_fp8_scaled.safetensors",
+      "url": "https://huggingface.co/Comfy-Org/Qwen-Image_ComfyUI/resolve/main/split_files/text_encoders/qwen_2.5_vl_7b_fp8_scaled.safetensors",
+      "optional": false,
+      "also": []
+    },
+    {
+      "name": "Qwen Image VAE",
+      "kind": "VAE",
+      "directory": "vae",
+      "model_type": "vae",
+      "file": "qwen_image_vae.safetensors",
+      "url": "https://huggingface.co/Comfy-Org/Qwen-Image_ComfyUI/resolve/main/split_files/vae/qwen_image_vae.safetensors",
+      "optional": false,
+      "also": []
+    },
+    {
+      "name": "Qwen-Image Lightning 8-step LoRA",
+      "kind": "LoRA",
+      "directory": "loras",
+      "model_type": "lora",
+      "file": "Qwen-Image-Lightning-8steps-V1.0.safetensors",
+      "url": "https://huggingface.co/lightx2v/Qwen-Image-Lightning/resolve/main/Qwen-Image-Lightning-8steps-V1.0.safetensors",
+      "optional": true,
+      "also": []
+    }
+  ]
+}

@@ -6,6 +6,7 @@ import { attachLightboxZoom, esc } from "../utils/dom.js";
 import { buildCivitaiModelUrl } from "./handlers/settingsHandler.js";
 import { typeColor } from "./typeColors.js";
 import { CivitaiDownloaderAPI } from "../api/civitai.js";
+import { loadRequirements } from "./requirementsRenderer.js";
 
 const PLACEHOLDER_IMAGE_URL = `/extensions/Civicomfy/images/placeholder.jpeg`;
 
@@ -773,6 +774,7 @@ function _renderBrowseInfoModal(ui, hit) {
         const versList = document.createElement('div');
         versList.className = 'civitai-browse-info-versions';
 
+        const requirementsCache = new Map();
         allVersions.slice(0, 10).forEach(ver => {
             const card = document.createElement('div');
             card.className = 'civitai-browse-info-version-card';
@@ -843,6 +845,14 @@ function _renderBrowseInfoModal(ui, hit) {
                     filesList.appendChild(fRow);
                 });
                 card.appendChild(filesList);
+            }
+
+            if (modelTypeApi === 'Checkpoint' && ver.baseModel) {
+                const needed = document.createElement('div');
+                needed.className = 'cfy-prev-box cfy-needed-mini';
+                needed.hidden = true;
+                card.appendChild(needed);
+                loadRequirements(ui, needed, ver.baseModel, modelTypeApi, { selectable: false, cache: requirementsCache });
             }
 
             // Trained words for this version (brief)

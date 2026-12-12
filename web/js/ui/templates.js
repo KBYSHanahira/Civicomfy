@@ -12,9 +12,11 @@ export const PAGE_META = {
   browse:    { code: '02', title: 'Browse',      sub: 'Search the Civitai catalogue and queue models directly' },
   mymodels:  { code: '03', title: 'My Models',   sub: 'Everything installed in your ComfyUI models folder' },
   gallery:   { code: '04', title: 'Gallery',     sub: 'Images generated in your ComfyUI output folder' },
-  status:    { code: '05', title: 'Downloads',   sub: 'Active transfers, queue and history' },
-  settings:  { code: '06', title: 'Settings',    sub: 'API keys, interface preferences and model maintenance' },
-  directory: { code: '07', title: 'Directories', sub: 'Per-model-type save folders' },
+  upload:    { code: '05', title: 'Post',        sub: 'Pick generated images and post them to Civitai, linked to the model that made them' },
+  myposts:   { code: '06', title: 'My Posts',   sub: 'Your Civitai profile and the posts you have published' },
+  status:    { code: '07', title: 'Downloads',   sub: 'Active transfers, queue and history' },
+  settings:  { code: '08', title: 'Settings',    sub: 'API keys, interface preferences and model maintenance' },
+  directory: { code: '09', title: 'Directories', sub: 'Per-model-type save folders' },
 };
 
 const navTab = (tab, icon, label, title, extra = '') => `
@@ -56,6 +58,9 @@ export function modalTemplate(settings = {}) {
           </div>
           <div class="civitai-nav-group">
             <div class="civitai-nav-group-label">Archive</div>${navTab('mymodels', 'fa-layer-group', 'My Models', 'My Models')}${navTab('gallery', 'fa-images', 'Gallery', 'Gallery')}
+          </div>
+          <div class="civitai-nav-group">
+            <div class="civitai-nav-group-label">Publish</div>${navTab('upload', 'fa-cloud-upload-alt', 'Post', 'Post images to Civitai')}${navTab('myposts', 'fa-user-circle', 'My Posts', 'Your Civitai profile and posts')}
           </div>
           <div class="civitai-nav-group">
             <div class="civitai-nav-group-label">Operations</div>${navTab('status', 'fa-tasks', 'Downloads', 'Downloads in progress',
@@ -328,6 +333,60 @@ export function modalTemplate(settings = {}) {
               </div>
             </div>
           </div>
+        </div>
+        <div id="civitai-tab-upload" class="civitai-downloader-tab-content">
+          <div class="cfy-post">
+            <section class="cfy-post-compose">
+              <div class="civitai-form-group">
+                <label for="cfy-post-title">Title</label>
+                <input type="text" id="cfy-post-title" class="civitai-input" maxlength="255" placeholder="Optional">
+              </div>
+              <div class="civitai-form-group">
+                <label for="cfy-post-detail">Description</label>
+                <textarea id="cfy-post-detail" class="civitai-input" rows="3" maxlength="2000" placeholder="Optional"></textarea>
+              </div>
+              <div class="civitai-form-group">
+                <h4 id="cfy-post-count">Pick images below</h4>
+                <div id="cfy-post-selected" class="cfy-post-selected"></div>
+                <p class="civitai-field-hint">The model is read from each image's embedded workflow and matched to your downloaded models. Images made with different models become separate posts. Click a selected image to see its details.</p>
+              </div>
+              <div class="civitai-form-group inline">
+                <input type="checkbox" id="cfy-post-publish" class="civitai-checkbox">
+                <label for="cfy-post-publish">Publish immediately (otherwise saved as a draft)</label>
+              </div>
+              <button type="button" id="cfy-post-submit" class="civitai-button primary" disabled><i class="fas fa-cloud-upload-alt"></i> Post to Civitai</button>
+            </section>
+            <section class="cfy-post-picker">
+              <div class="civitai-toolbar-row">
+                <select id="cfy-post-subfolder" class="civitai-select civitai-toolbar-select civitai-toolbar-select--wide" title="Filter by subfolder">
+                  <option value="">All subfolders</option>
+                </select>
+                <div class="civitai-toolbar-spacer"></div>
+                <button type="button" id="cfy-post-refresh" class="civitai-button icon-only" title="Refresh"><i class="fas fa-sync-alt"></i></button>
+              </div>
+              <div id="cfy-post-grid" class="cfy-post-grid"></div>
+              <div class="cfy-post-pager">
+                <button type="button" id="cfy-post-prev" class="civitai-button small secondary"><i class="fas fa-chevron-left"></i></button>
+                <span id="cfy-post-page"></span>
+                <button type="button" id="cfy-post-next" class="civitai-button small secondary"><i class="fas fa-chevron-right"></i></button>
+              </div>
+            </section>
+            <section id="cfy-post-detail-view" class="cfy-post-detail" hidden></section>
+          </div>
+        </div>
+        <div id="civitai-tab-myposts" class="civitai-downloader-tab-content">
+          <div id="cfy-myposts-profile" class="cfy-profile"></div>
+          <div id="cfy-myposts-list">
+          <div class="civitai-toolbar-row">
+            <h4 class="cfy-myposts-heading">Published posts</h4>
+            <div class="civitai-toolbar-spacer"></div>
+            <button type="button" id="cfy-myposts-refresh" class="civitai-button icon-only" title="Refresh"><i class="fas fa-sync-alt"></i></button>
+          </div>
+          <p class="civitai-field-hint">Only published posts appear here: Civitai's public API does not list drafts, so open drafts on civitai.com to publish them. Click a post to view it here.</p>
+          <div id="cfy-myposts-grid" class="cfy-myposts-grid"></div>
+          <div class="cfy-post-pager"><button type="button" id="cfy-myposts-more" class="civitai-button small secondary" hidden>Load more</button></div>
+          </div>
+          <div id="cfy-myposts-viewer" class="cfy-viewer" hidden></div>
         </div>
         <div id="civitai-tab-status" class="civitai-downloader-tab-content">
           <div id="civitai-status-content">

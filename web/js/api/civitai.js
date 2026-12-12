@@ -218,6 +218,46 @@ export class CivitaiDownloaderAPI {
     });
   }
 
+  static async previewCivitaiUpload(images) {
+    return await this._request("/civitai/upload_preview", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ images }),
+    });
+  }
+
+  static async getPostImages(apiKey, postId) {
+    return await this._request("/civitai/post_images", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ api_key: apiKey, post_id: postId }),
+    });
+  }
+
+  static async getMyCivitaiPosts(apiKey, cursor = null) {
+    return await this._request("/civitai/my_posts", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ api_key: apiKey, cursor }),
+    });
+  }
+
+  static async getModelRequirements(params) {
+    return await this._request("/civitai/model_requirements", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(params),
+    });
+  }
+
+  static async uploadToCivitai(params) {
+    return await this._request("/civitai/upload_to_civitai", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(params),
+    });
+  }
+
   static async getOutputImages(params = {}) {
     const query = new URLSearchParams();
     if (params.page)     query.set('page',     params.page);
