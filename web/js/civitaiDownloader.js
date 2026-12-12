@@ -252,6 +252,8 @@ app.registerExtension({
                         const scale = canvas.width / width;
                         canvas.height = height * scale;
                         ctx.scale(scale, scale);
+                        node._cardCanvas = canvas;
+                        node._cardSize = [width, height];
                         node._drawCard(ctx, width, height);
                     },
                     mouse: (e, pos, node) => e.type === "pointerdown" && node.onMouseDown(e, pos),
@@ -409,6 +411,15 @@ app.registerExtension({
             }
 
             onMouseDown(e, pos) {
+                // The pos LiteGraph and Nodes 2.0 hand over can lag the click or be offset, so hit-test
+                // from the event itself, in the card's own coordinates.
+                if (LG.vueNodesMode && this._cardCanvas?.isConnected) {
+                    const r = this._cardCanvas.getBoundingClientRect();
+                    pos = [(e.clientX - r.left) * this._cardSize[0] / r.width, (e.clientY - r.top) * this._cardSize[1] / r.height];
+                } else if (!LG.vueNodesMode) {
+                    const at = app.canvas.convertEventToCanvasOffset(e);
+                    pos = [at[0] - this.pos[0], at[1] - this.pos[1]];
+                }
                 for (const z of this._clickZones) {
                     if (pos[0] >= z.x && pos[0] <= z.x + z.w &&
                         pos[1] >= z.y && pos[1] <= z.y + z.h) {

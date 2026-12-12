@@ -100,7 +100,7 @@ Restart ComfyUI. A **Civicomfy** button appears in the top-right toolbar, with t
 3. Paste a Civitai or HuggingFace link into the **Download** tab
 4. Click **Start download** — watch progress in **Downloads**
 
-> 💡 No API key? You can still browse and download HuggingFace files. Civitai downloads need a free API key.
+> 💡 The API key is optional. Without it you can still browse and download; add one for models that require login or for higher limits.
 
 ---
 
@@ -275,7 +275,7 @@ saved, and overrides persist in `directory_overrides.json`.
 
 | Setting | What it does |
 |---|---|
-| **Civitai API Key** | Required to download from Civitai |
+| **Civitai API Key** | Optional; needed for models that require login |
 | **HuggingFace Token** | Needed for gated/private HF models |
 | **Default model type** | What's pre-selected in the Download tab |
 | **Auto-open Downloads** | Jumps to Downloads after queuing a download |
@@ -284,7 +284,7 @@ saved, and overrides persist in `directory_overrides.json`.
 | **NSFW blur threshold** | Blur thumbnails at this `nsfwLevel` and above (0–128). **Unlock everything** turns blurring off *and* stops Civitai from withholding results — models whose imagery is entirely explicit are only listed at that setting |
 | **Model Maintenance** | Bulk-refresh metadata or thumbnails for any category |
 
-Settings live in a browser cookie (365 days). API keys never touch the server's filesystem — they're sent per-request from your browser.
+Settings live in a browser cookie (365 days); the API key and HF token are kept in localStorage. API keys never touch the server's filesystem — they're sent per-request from your browser.
 
 ---
 

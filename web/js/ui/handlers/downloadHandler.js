@@ -122,11 +122,6 @@ export async function handleDownloadSubmit(ui) {
     }
 
     // ---- Civitai (original flow) ----
-    if (!ui.settings.apiKey) {
-        ui.showToast("API key empty, please fill your API key in the settings", "error");
-        ui.switchTab("settings");
-        return;
-    }
 
     const submitLabel = ui.downloadSubmitButton.innerHTML;
     ui.downloadSubmitButton.disabled = true;

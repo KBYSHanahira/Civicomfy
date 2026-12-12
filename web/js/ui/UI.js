@@ -672,14 +672,6 @@ export class CivitaiDownloaderUI {
         document.body.style.setProperty('overflow', 'hidden', 'important');
         this.startStatusUpdates();
         if (this.activeTab === 'status') { this._statusNeedsRender = true; this.updateStatus(); }
-        // Nudge first-time users towards the API key, but only once: doing it on
-        // every open hijacked navigation for anyone who only downloads from
-        // HuggingFace (which needs no Civitai key at all).
-        if (!this.settings.apiKey && !this._apiKeyNudgeShown) {
-            this._apiKeyNudgeShown = true;
-            this.switchTab('settings');
-            this.showToast('Add your Civitai API key to enable Civitai downloads.', 'info', 5000);
-        }
     }
 
     closeModal() {
