@@ -674,6 +674,10 @@ export function setupEventListeners(ui) {
         ui.galleryDownloadSelectedBtn.addEventListener('click', () => ui.downloadSelectedGallery());
     }
 
+    if (ui.galleryPostSelectedBtn) {
+        ui.galleryPostSelectedBtn.addEventListener('click', () => ui.postSelectedGallery());
+    }
+
     if (ui.galleryDeleteSelectedBtn) {
         ui.galleryDeleteSelectedBtn.addEventListener('click', () => ui.deleteSelectedGallery());
     }

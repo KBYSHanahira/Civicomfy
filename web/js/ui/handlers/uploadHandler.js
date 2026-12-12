@@ -28,6 +28,15 @@ export function initUploadTab(ui) {
     loadPostPicker(ui);
 }
 
+export async function addToPost(ui, images) {
+    const state = ui._post;
+    images.filter(img => !state.selected.some(s => _key(s) === _key(img))).forEach(img => state.selected.push({ filename: img.filename, subfolder: img.subfolder }));
+    state.active = state.selected[state.selected.length - 1];
+    _renderPicker(ui);
+    _renderSelected(ui);
+    await _detectModels(ui);
+}
+
 async function loadPostPicker(ui, refresh = false) {
     const state = ui._post;
     const grid = _q(ui, 'grid');

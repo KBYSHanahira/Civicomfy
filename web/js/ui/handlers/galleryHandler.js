@@ -1,7 +1,10 @@
 import { CivitaiDownloaderAPI } from "../../api/civitai.js";
 import { attachLightboxZoom } from "../../utils/dom.js";
+import { addToPost } from "./uploadHandler.js";
 
 // ---- Helpers ----
+
+const POSTABLE = /\.(png|jpe?g|webp|gif)$/i;
 
 function _imageViewUrl(filename, subfolder) {
     const params = new URLSearchParams({ filename, type: 'output' });
@@ -939,6 +942,16 @@ export function downloadSelectedGallery(ui) {
     });
 
     if (ui.feedback) ui.feedback.show(`Downloading ${images.length} item${images.length !== 1 ? 's' : ''}…`, 'success');
+}
+
+export function postSelectedGallery(ui) {
+    const images = _resolveSelectedImages(ui).filter(img => POSTABLE.test(img.filename));
+    if (images.length === 0) {
+        ui.feedback?.show('Select at least one image (png, jpg, webp or gif) to post.', 'warning');
+        return;
+    }
+    ui.switchTab('upload');
+    addToPost(ui, images);
 }
 
 // ---- Helpers for batch ops ----

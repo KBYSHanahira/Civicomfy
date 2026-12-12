@@ -8,7 +8,7 @@ import { startStatusUpdates, stopStatusUpdates, updateStatus, handleCancelDownlo
 import { handleMyModelsLoad, renderMyModels, handleMyModelOpenOnCivit, handleMyModelViewDetail, handleMyModelDelete } from "./handlers/myModelsHandler.js";
 import { initUploadTab } from "./handlers/uploadHandler.js";
 import { initMyPostsTab } from "./handlers/myPostsHandler.js";
-import { handleGalleryLoad, renderGalleryGrid, openGalleryLightbox, closeGalleryLightbox, lightboxPrev, lightboxNext, toggleGallerySelect, updateGallerySelectionBar, deleteSelectedGallery, downloadSelectedGallery, deleteGalleryImage, downloadCurrentLightboxImage, deleteCurrentLightboxImage } from "./handlers/galleryHandler.js";
+import { handleGalleryLoad, renderGalleryGrid, openGalleryLightbox, closeGalleryLightbox, lightboxPrev, lightboxNext, toggleGallerySelect, updateGallerySelectionBar, deleteSelectedGallery, downloadSelectedGallery, postSelectedGallery, deleteGalleryImage, downloadCurrentLightboxImage, deleteCurrentLightboxImage } from "./handlers/galleryHandler.js";
 import { renderDownloadList } from "./statusRenderer.js";
 import { renderBrowseCards, showBrowseCardInfo } from "./searchRenderer.js";
 import { renderDownloadPreview } from "./previewRenderer.js";
@@ -184,6 +184,7 @@ export class CivitaiDownloaderUI {
         this.galleryDeselectAllBtn = this.modal.querySelector('#civitai-gallery-deselect-all');
         this.galleryDownloadSelectedBtn = this.modal.querySelector('#civitai-gallery-download-selected');
         this.galleryDeleteSelectedBtn = this.modal.querySelector('#civitai-gallery-delete-selected');
+        this.galleryPostSelectedBtn = this.modal.querySelector('#civitai-gallery-post-selected');
         this.galleryLightbox = this.modal.querySelector('#civitai-gallery-lightbox');
         this.galleryLightboxImg = this.modal.querySelector('#civitai-gallery-lightbox-img');
         this.galleryLightboxVideo = this.modal.querySelector('#civitai-gallery-lightbox-video');
@@ -942,5 +943,6 @@ export class CivitaiDownloaderUI {
     updateGallerySelectionBar = () => updateGallerySelectionBar(this);
     deleteSelectedGallery = () => deleteSelectedGallery(this);
     downloadSelectedGallery = () => downloadSelectedGallery(this);
+    postSelectedGallery = () => postSelectedGallery(this);
     deleteGalleryImage = (img) => deleteGalleryImage(this, img);
 }

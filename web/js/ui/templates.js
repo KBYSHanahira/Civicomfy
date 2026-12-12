@@ -305,6 +305,7 @@ export function modalTemplate(settings = {}) {
             <button id="civitai-gallery-select-all" class="civitai-button small secondary"><i class="fas fa-check-double"></i> Select all</button>
             <button id="civitai-gallery-deselect-all" class="civitai-button small secondary"><i class="fas fa-times"></i> Deselect all</button>
             <div class="civitai-toolbar-spacer"></div>
+            <button id="civitai-gallery-post-selected" class="civitai-button small primary"><i class="fas fa-cloud-upload-alt"></i> Post</button>
             <button id="civitai-gallery-download-selected" class="civitai-button small primary"><i class="fas fa-download"></i> Download</button>
             <button id="civitai-gallery-delete-selected" class="civitai-button small danger"><i class="fas fa-trash-alt"></i> Delete</button>
           </div>
