@@ -325,6 +325,7 @@ export function modalTemplate(settings = {}) {
               <span id="civitai-gallery-lightbox-name" class="civitai-gallery-lightbox-name"></span>
               <span id="civitai-gallery-lightbox-meta" class="civitai-gallery-lightbox-meta"></span>
               <div class="civitai-gallery-lightbox-actions">
+                <button type="button" class="civitai-button small primary" id="civitai-gallery-lightbox-select" title="Select this image"></button>
                 <button type="button" class="civitai-button small" id="civitai-gallery-lightbox-download" title="Download image">
                   <i class="fas fa-download"></i> Download
                 </button>
@@ -349,7 +350,7 @@ export function modalTemplate(settings = {}) {
               <div class="civitai-form-group">
                 <h4 id="cfy-post-count">Pick images below</h4>
                 <div id="cfy-post-selected" class="cfy-post-selected"></div>
-                <p class="civitai-field-hint">The model is read from each image's embedded workflow and matched to your downloaded models. Images made with different models become separate posts. Click a selected image to see its details.</p>
+                <p class="civitai-field-hint">The model is read from each image's embedded workflow and matched to your downloaded models. Images made with different models become separate posts. Click a selected image to see its details. Drag images to reorder them: the first one becomes the post cover.</p>
               </div>
               <div class="civitai-form-group inline">
                 <input type="checkbox" id="cfy-post-publish" class="civitai-checkbox">

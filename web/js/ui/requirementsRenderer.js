@@ -67,8 +67,7 @@ function _render(ui, box, baseModel, items, selectable) {
     refresh();
 }
 
-export async function queueRequirements(ui) {
-    const items = ui._needed || [];
+export async function queueRequirements(ui, items = ui._needed || []) {
     let queued = 0;
     for (const item of items) {
         try {

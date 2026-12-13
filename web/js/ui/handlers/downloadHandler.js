@@ -109,6 +109,37 @@ export async function fetchAndDisplayDownloadPreview(ui) {
     }
 }
 
+// Browse download button: queue the version straight away and stay on the current tab.
+export async function quickDownload(ui, { modelId, versionId, modelType, baseModel, modelName }) {
+    const typeKey = ui.inferFolderFromCivitaiType(modelType, baseModel) || ui.settings.defaultModelType;
+    const connections = Math.max(1, Math.min(16, parseInt(ui.downloadConnectionsInput.value, 10) || 1));
+    try {
+        const result = await CivitaiDownloaderAPI.downloadModel({
+            model_url_or_id: modelId,
+            model_type: typeKey,
+            model_version_id: parseInt(versionId, 10) || null,
+            custom_filename: '',
+            subdir: '',
+            num_connections: connections,
+            force_redownload: false,
+            deep_subfolder_check: ui.settings.deepSubfolderCheck === true,
+            api_key: ui.settings.apiKey
+        });
+        if (result?.status === 'queued') {
+            ui.showToast(`Download queued: ${result.details?.filename || modelName || 'Model'}`, 'success');
+            ui.updateStatus();
+        } else {
+            ui.showToast(result?.message || `Unexpected status: ${result?.status}`, result?.status?.startsWith('exists') ? 'info' : 'warning', 6000);
+        }
+        if (modelType === 'Checkpoint' && baseModel) {
+            const { items } = await CivitaiDownloaderAPI.getModelRequirements({ base_model: baseModel, model_type: modelType, hf_token: ui.settings.hfToken || '' });
+            await queueRequirements(ui, items.filter(item => !item.installed && !item.optional));
+        }
+    } catch (error) {
+        ui.showToast(`Download failed: ${error.details || error.message || 'Unknown error'}`, 'error', 6000);
+    }
+}
+
 export async function handleDownloadSubmit(ui) {
     const modelUrlOrId = ui.modelUrlInput ? ui.modelUrlInput.value.trim() : '';
     if (!modelUrlOrId) {

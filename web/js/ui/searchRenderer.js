@@ -294,7 +294,7 @@ export function renderBrowseCards(ui, items) {
             btn.dataset.baseModel = ver.baseModel || '';
             btn.dataset.modelName = modelName;
             btn.dataset.versionName = ver.name || 'Unknown';
-            btn.title = ver.id ? `Pre-fill Download tab — ${ver.name || 'Unknown'}` : 'Version ID missing';
+            btn.title = ver.id ? `Download — ${ver.name || 'Unknown'}` : 'Version ID missing';
             if (!ver.id) btn.disabled = true;
             btn.innerHTML = `<span class="base-model-badge">${esc(ver.baseModel || 'N/A')}</span>`
                 + `<span class="cfy-vbtn-name">${esc(ver.name || 'Unknown')}</span>`
@@ -872,24 +872,8 @@ function _renderBrowseInfoModal(ui, hit) {
             const btn = e.target.closest('.civitai-search-download-button');
             if (!btn) return;
             e.preventDefault();
-            const { modelId: mid, versionId, modelType, baseModel, modelName: mname, versionName } = btn.dataset;
-            if (!mid || !versionId) { ui.showToast('Missing version data.', 'error'); return; }
-            const typeKey = ui.inferFolderFromCivitaiType(modelType, baseModel) || ui.settings.defaultModelType;
-            ui.modelUrlInput.value = mid;
-            ui.modelVersionIdInput.value = versionId;
-            ui.customFilenameInput.value = '';
-            ui.forceRedownloadCheckbox.checked = false;
-            ui.downloadModelTypeSelect.value = typeKey;
-            ui.subdirSelect.value = '';
-            ui.loadAndPopulateSubdirs(typeKey);
-            if (ui.browseSelectedBar && ui.browseSelectedText) {
-                ui.browseSelectedText.textContent = `${mname || `Model #${mid}`}  —  ${versionName || `Version #${versionId}`}`;
-                ui.browseSelectedBar.style.display = 'flex';
-            }
-            overlay.remove();
-            ui.switchTab('download');
-            ui.showToast(`Filled download form for "${mname || 'Model #' + mid}".`, 'info', 3500);
-            ui.fetchAndDisplayDownloadPreview();
+            if (!btn.dataset.modelId || !btn.dataset.versionId) { ui.showToast('Missing version data.', 'error'); return; }
+            ui.quickDownload(btn.dataset);
         });
 
         _hydrateModelSizes(ui, [hit], versList);

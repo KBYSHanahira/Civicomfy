@@ -570,3 +570,6 @@
 button.cfy-mypost { cursor: pointer; padding: 0; text-align: left; font: inherit; }
 @media (max-width: 900px) { .cfy-viewer-body { grid-template-columns: 1fr; } }
 .cfy-needed-mini { margin-top: 8px; }
+.cfy-post-item[draggable="true"] { cursor: grab; }
+.cfy-post-item.drop-target img { outline: 2px dashed var(--cfy-accent); }
+.cfy-post-cover { position: absolute; left: 0; top: 0; padding: 1px 6px; font-size: 10px; font-weight: 700; text-transform: uppercase; background: var(--cfy-accent); color: #000; }

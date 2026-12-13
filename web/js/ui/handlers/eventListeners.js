@@ -383,29 +383,9 @@ export function setupEventListeners(ui) {
             const downloadButton = event.target.closest('.civitai-search-download-button');
             if (downloadButton) {
                 event.preventDefault();
-                const { modelId, versionId, modelType, baseModel, modelName, versionName } = downloadButton.dataset;
+                const { modelId, versionId } = downloadButton.dataset;
                 if (!modelId || !versionId) { ui.showToast("Error: Missing data for download.", "error"); return; }
-                const modelTypeInternalKey = ui.inferFolderFromCivitaiType(modelType, baseModel) || ui.settings.defaultModelType;
-                ui.modelUrlInput.value = modelId;
-                ui.modelVersionIdInput.value = versionId;
-                ui.customFilenameInput.value = '';
-                ui.forceRedownloadCheckbox.checked = false;
-                ui.downloadModelTypeSelect.value = modelTypeInternalKey;
-                // Setting .value fires no change event; the old type's subfolders must go.
-                ui.subdirSelect.value = '';
-                ui.loadAndPopulateSubdirs(modelTypeInternalKey);
-
-                // Update "Selected" bar in Browse tab
-                if (ui.browseSelectedBar && ui.browseSelectedText) {
-                    const displayName = modelName || `Model #${modelId}`;
-                    const displayVersion = versionName || `Version #${versionId}`;
-                    ui.browseSelectedText.textContent = `${displayName}  —  ${displayVersion}`;
-                    ui.browseSelectedBar.style.display = 'flex';
-                }
-
-                ui.switchTab('download');
-                ui.showToast(`Filled download form for Model ID ${modelId}.`, 'info', 4000);
-                ui.fetchAndDisplayDownloadPreview();
+                ui.quickDownload(downloadButton.dataset);
                 return;
             }
 
@@ -615,6 +595,13 @@ export function setupEventListeners(ui) {
     if (ui.galleryLightboxNext) {
         ui.galleryLightboxNext.addEventListener('click', () => ui.lightboxNext());
     }
+    if (ui.galleryLightboxSelect) {
+        ui.galleryLightboxSelect.addEventListener('click', (event) => {
+            event.stopPropagation();
+            ui.toggleLightboxSelect();
+        });
+    }
+
     if (ui.galleryLightboxDownload) {
         ui.galleryLightboxDownload.addEventListener('click', (event) => {
             event.stopPropagation();

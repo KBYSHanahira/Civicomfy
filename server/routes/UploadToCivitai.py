@@ -3,13 +3,14 @@
 # ================================================
 import asyncio
 import base64
+import io
 import json
 import os
 import requests
 from aiohttp import web
 import server
 import folder_paths
-from PIL import Image
+from PIL import Image, PngImagePlugin
 
 from ...config import METADATA_SUFFIX
 from ..utils import get_request_json, one_line
@@ -94,6 +95,7 @@ def _read_info(image_path):
                 "name": sidecar.get("ModelName") or name,
                 "version": sidecar.get("VersionName"),
                 "version_id": int(version_id) if version_id else None,
+                "weight": inputs.get("strength_model") if kind == "LORA" else None,
             })
     linkable = next((r for r in info["resources"] if r["version_id"]), None)
     if linkable:
@@ -127,11 +129,37 @@ def _find_uuid(content):
     return uuid
 
 
-def _upload_post(api_key, version_id, image_paths, title, detail, publish):
+def _civitai_png(path, info):
+    """The PNG's bytes with an A1111-style `parameters` chunk added that lists every resource by Civitai version id.
+    Civitai tags resources from that chunk; ComfyUI's own `prompt` chunk carries names but no ids, so LoRAs would go untagged."""
+    with open(path, 'rb') as f:
+        original = f.read()
+    resources = [
+        {"type": "checkpoint" if r["kind"] == "CHECKPOINT" else "lora", "modelVersionId": r["version_id"], **({"weight": r["weight"]} if r["weight"] is not None else {})}
+        for r in info["resources"] if r["version_id"]
+    ]
+    if not resources or not path.lower().endswith('.png'):
+        return original
+    with Image.open(path) as img:
+        params = info["params"]
+        settings = {"Steps": params.get("Steps"), "Sampler": params.get("Sampler"), "CFG scale": params.get("Guidance"), "Seed": params.get("Seed"), "Size": f"{img.width}x{img.height}"}
+        line = ", ".join(f"{k}: {v}" for k, v in settings.items() if v is not None)
+        text = f"{info['prompt'] or ''}\nNegative prompt: {info['negative'] or ''}\n{line}, Civitai resources: {json.dumps(resources)}"
+        chunks = PngImagePlugin.PngInfo()
+        for key, value in img.info.items():
+            if isinstance(value, str) and key != "parameters":
+                chunks.add_text(key, value)
+        chunks.add_text("parameters", text)
+        out = io.BytesIO()
+        img.save(out, format="PNG", pnginfo=chunks, icc_profile=img.info.get("icc_profile"))
+    return out.getvalue() if len(out.getvalue()) <= MAX_UPLOAD_BYTES else original
+
+
+def _upload_post(api_key, version_id, images, title, detail, publish):
     uuids = []
-    for path in image_paths:
-        with open(path, 'rb') as f:
-            uuids.append(_find_uuid(_mcp_call(api_key, "upload_image", {"data": base64.b64encode(f.read()).decode('ascii')})))
+    for path, info in images:
+        data = base64.b64encode(_civitai_png(path, info)).decode('ascii')
+        uuids.append(_find_uuid(_mcp_call(api_key, "upload_image", {"data": data})))
     arguments = {"images": [{"uuid": u} for u in uuids], "publish": publish}
     if title:
         arguments["title"] = title
@@ -186,13 +214,13 @@ async def route_upload_to_civitai(request):
     for path, info, reason in await asyncio.to_thread(_inspect_all, items):
         if not reason:
             model = info["model"]
-            groups.setdefault(model["version_id"] if model else None, {"model": model, "paths": []})["paths"].append(path)
+            groups.setdefault(model["version_id"] if model else None, {"model": model, "images": []})["images"].append((path, info))
 
     posts, errors = [], []
     for version_id, group in groups.items():
         try:
-            created = await asyncio.to_thread(_upload_post, api_key.strip(), version_id, group["paths"], title, detail, publish)
-            posts.append({"model": group["model"], "count": len(group["paths"]), "result": created})
+            created = await asyncio.to_thread(_upload_post, api_key.strip(), version_id, group["images"], title, detail, publish)
+            posts.append({"model": group["model"], "count": len(group["images"]), "result": created})
         except (RuntimeError, requests.RequestException) as e:
             errors.append(one_line(e))
     return web.json_response({"posts": posts, "errors": errors})

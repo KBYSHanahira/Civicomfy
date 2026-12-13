@@ -122,10 +122,27 @@ function _renderSelected(ui) {
     const state = ui._post;
     const tray = _q(ui, 'selected');
     tray.innerHTML = '';
-    state.selected.forEach(img => {
+    state.selected.forEach((img, index) => {
         const info = state.models.get(_key(img));
         const item = document.createElement('div');
         item.className = 'cfy-post-item' + (info?.skipped ? ' skipped' : '');
+        item.draggable = true;
+        item.addEventListener('dragstart', (event) => {
+            event.dataTransfer.setData('text/plain', String(index));
+            event.dataTransfer.effectAllowed = 'move';
+        });
+        item.addEventListener('dragover', (event) => {
+            event.preventDefault();
+            item.classList.add('drop-target');
+        });
+        item.addEventListener('dragleave', () => item.classList.remove('drop-target'));
+        item.addEventListener('drop', (event) => {
+            event.preventDefault();
+            const from = Number(event.dataTransfer.getData('text/plain'));
+            if (!Number.isInteger(from) || from === index) { item.classList.remove('drop-target'); return; }
+            state.selected.splice(index, 0, ...state.selected.splice(from, 1));
+            _renderSelected(ui);
+        });
         const thumb = document.createElement('img');
         thumb.src = _thumbUrl(img);
         thumb.alt = img.filename;
@@ -139,6 +156,12 @@ function _renderSelected(ui) {
         label.className = 'cfy-post-item-model';
         label.textContent = !info ? '…' : info.skipped ? `Skipped: ${info.skipped}` : info.model ? info.model.name : 'No model found';
         item.append(thumb, remove, label);
+        if (index === 0 && state.selected.length > 1) {
+            const cover = document.createElement('span');
+            cover.className = 'cfy-post-cover';
+            cover.textContent = 'Cover';
+            item.append(cover);
+        }
         thumb.addEventListener('click', () => {
             state.active = img;
             _renderSelected(ui);

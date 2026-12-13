@@ -672,6 +672,8 @@ function _renderLightboxImage(ui) {
         metaEl.textContent = parts.join('  ·  ');
     }
 
+    _syncLightboxSelect(ui);
+
     // Prev/Next visibility
     if (ui.galleryLightboxPrev) ui.galleryLightboxPrev.style.visibility = idx > 0 ? 'visible' : 'hidden';
     if (ui.galleryLightboxNext) ui.galleryLightboxNext.style.visibility = idx < images.length - 1 ? 'visible' : 'hidden';
@@ -805,6 +807,24 @@ export function lightboxNext(ui) {
 }
 
 // ---- Selection ----
+
+function _syncLightboxSelect(ui) {
+    const btn = ui.galleryLightboxSelect;
+    const img = ui._galleryImages?.[ui._lightboxIndex];
+    if (!btn || !img) return;
+    btn.innerHTML = ui._gallerySelected.has(_selKey(img))
+        ? '<i class="fas fa-check-square"></i> Selected'
+        : '<i class="far fa-square"></i> Select';
+}
+
+export function toggleLightboxSelect(ui) {
+    const key = _selKey(ui._galleryImages[ui._lightboxIndex]);
+    toggleGallerySelect(ui, key);
+    ui.galleryGrid?.querySelectorAll('.civitai-gallery-card').forEach(card => {
+        if (card.dataset.key === key) _syncCardSelection(card, ui._gallerySelected.has(key));
+    });
+    _syncLightboxSelect(ui);
+}
 
 export function toggleGallerySelect(ui, key) {
     if (ui._gallerySelected.has(key)) {

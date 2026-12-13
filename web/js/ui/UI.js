@@ -1,14 +1,14 @@
 import { Feedback } from "./feedback.js";
 import { Dialog } from "./dialog.js";
 import { setupEventListeners } from "./handlers/eventListeners.js";
-import { handleDownloadSubmit, fetchAndDisplayDownloadPreview, debounceFetchDownloadPreview } from "./handlers/downloadHandler.js";
+import { handleDownloadSubmit, quickDownload, fetchAndDisplayDownloadPreview, debounceFetchDownloadPreview } from "./handlers/downloadHandler.js";
 import { handleBrowseLoad } from "./handlers/browseHandler.js";
 import { handleSettingsSave, loadAndApplySettings, loadSettingsFromCookie, saveSettingsToCookie, applySettings, getDefaultSettings, saveBrowseSettings, loadBrowseSettings, saveMyModelsSettings, loadMyModelsSettings, loadDirectorySettings, saveDirectorySettings, loadThemePreference, saveThemePreference, saveGallerySettings, loadGallerySettings } from "./handlers/settingsHandler.js";
 import { startStatusUpdates, stopStatusUpdates, updateStatus, handleCancelDownload, handleRetryDownload, handleOpenPath, handleClearHistory } from "./handlers/statusHandler.js";
 import { handleMyModelsLoad, renderMyModels, handleMyModelOpenOnCivit, handleMyModelViewDetail, handleMyModelDelete } from "./handlers/myModelsHandler.js";
 import { initUploadTab } from "./handlers/uploadHandler.js";
 import { initMyPostsTab } from "./handlers/myPostsHandler.js";
-import { handleGalleryLoad, renderGalleryGrid, openGalleryLightbox, closeGalleryLightbox, lightboxPrev, lightboxNext, toggleGallerySelect, updateGallerySelectionBar, deleteSelectedGallery, downloadSelectedGallery, postSelectedGallery, deleteGalleryImage, downloadCurrentLightboxImage, deleteCurrentLightboxImage } from "./handlers/galleryHandler.js";
+import { handleGalleryLoad, renderGalleryGrid, openGalleryLightbox, closeGalleryLightbox, lightboxPrev, lightboxNext, toggleGallerySelect, toggleLightboxSelect, updateGallerySelectionBar, deleteSelectedGallery, downloadSelectedGallery, postSelectedGallery, deleteGalleryImage, downloadCurrentLightboxImage, deleteCurrentLightboxImage } from "./handlers/galleryHandler.js";
 import { renderDownloadList } from "./statusRenderer.js";
 import { renderBrowseCards, showBrowseCardInfo } from "./searchRenderer.js";
 import { renderDownloadPreview } from "./previewRenderer.js";
@@ -192,6 +192,7 @@ export class CivitaiDownloaderUI {
         this.galleryLightboxMeta = this.modal.querySelector('#civitai-gallery-lightbox-meta');
         this.galleryLightboxClose = this.modal.querySelector('#civitai-gallery-lightbox-close');
         this.galleryLightboxDownload = this.modal.querySelector('#civitai-gallery-lightbox-download');
+        this.galleryLightboxSelect = this.modal.querySelector('#civitai-gallery-lightbox-select');
         this.galleryLightboxDelete = this.modal.querySelector('#civitai-gallery-lightbox-delete');
         this.galleryLightboxPrev = this.modal.querySelector('#civitai-gallery-lightbox-prev');
         this.galleryLightboxNext = this.modal.querySelector('#civitai-gallery-lightbox-next');
@@ -912,6 +913,7 @@ export class CivitaiDownloaderUI {
     saveGallerySettings = () => saveGallerySettings(this);
     loadGallerySettings = () => loadGallerySettings(this);
     handleDownloadSubmit = () => handleDownloadSubmit(this);
+    quickDownload = (version) => quickDownload(this, version);
     handleBrowseLoad = () => handleBrowseLoad(this);
     fetchAndDisplayDownloadPreview = () => fetchAndDisplayDownloadPreview(this);
     debounceFetchDownloadPreview = (delay) => debounceFetchDownloadPreview(this, delay);
@@ -940,6 +942,7 @@ export class CivitaiDownloaderUI {
     downloadCurrentLightboxImage = () => downloadCurrentLightboxImage(this);
     deleteCurrentLightboxImage = () => deleteCurrentLightboxImage(this);
     toggleGallerySelect = (key) => toggleGallerySelect(this, key);
+    toggleLightboxSelect = () => toggleLightboxSelect(this);
     updateGallerySelectionBar = () => updateGallerySelectionBar(this);
     deleteSelectedGallery = () => deleteSelectedGallery(this);
     downloadSelectedGallery = () => downloadSelectedGallery(this);
