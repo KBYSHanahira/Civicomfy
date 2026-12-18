@@ -220,28 +220,26 @@ async def _ensure_thumb(src_path, cache_path, size):
 
     loop = asyncio.get_running_loop()
 
-    existing = _inflight.get(cache_path)
-    if existing is not None:
-        return await existing
+    task = _inflight.get(cache_path)
+    if task is None:
+        task = loop.create_task(_render(loop, src_path, cache_path, size))
+        _inflight[cache_path] = task
+    # Shielded so a client aborting its <img> does not cancel the render other requests wait on.
+    return await asyncio.shield(task)
 
-    future = loop.create_future()
-    _inflight[cache_path] = future
-    result = False  # stays False if this handler is cancelled mid-render, so waiters are released
+
+async def _render(loop, src_path, cache_path, size):
     try:
         async with _semaphore():
             # Another waiter may have finished it while we queued for a slot.
             if not os.path.isfile(cache_path):
                 await loop.run_in_executor(_EXECUTOR, _render_thumb, src_path, cache_path, size)
-        result = True
+        return True
     except Exception as e:
         print(f"[Civicomfy] Thumbnail generation failed for {src_path}: {e}")
-        result = False
+        return False
     finally:
         _inflight.pop(cache_path, None)
-        if not future.done():
-            future.set_result(result)
-
-    return result
 
 
 def _requested_size(query):

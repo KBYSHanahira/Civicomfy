@@ -13,11 +13,12 @@ export function initMyPostsTab(ui) {
     loadMyPosts(ui, true);
 }
 
-async function loadMyPosts(ui, reset) {
+export async function loadMyPosts(ui, reset) {
     const state = ui._myPosts;
+    const seq = state.seq = (state.seq || 0) + 1;
     const grid = ui.modal.querySelector('#cfy-myposts-grid');
     const more = ui.modal.querySelector('#cfy-myposts-more');
-    const apiKey = ui.settings.apiKey;
+    const apiKey = state.apiKey = ui.settings.apiKey;
     if (!apiKey) {
         grid.replaceChildren(el('p', 'civitai-empty-state', 'Add your Civitai API key in Settings to see your posts.'));
         return;
@@ -30,6 +31,7 @@ async function loadMyPosts(ui, reset) {
     more.disabled = true;
     try {
         const data = await CivitaiDownloaderAPI.getMyCivitaiPosts(apiKey, state.cursor);
+        if (seq !== state.seq) return;
         if (data.profile) state.profile = data.profile;
         data.images.filter(i => i.post_id).forEach(img => {
             const post = state.posts.get(img.post_id) ?? { id: img.post_id, created: img.created, images: [] };
@@ -39,9 +41,11 @@ async function loadMyPosts(ui, reset) {
         state.cursor = data.next_cursor;
         _render(ui);
     } catch (err) {
-        grid.replaceChildren(el('p', 'civitai-empty-state civitai-empty-state--error', `Failed to load: ${err.message}`));
+        if (seq !== state.seq) return;
+        if (reset) grid.replaceChildren(el('p', 'civitai-empty-state civitai-empty-state--error', `Failed to load: ${err.message}`));
+        else ui.showToast(`Failed to load more posts: ${err.message}`, 'error');
     } finally {
-        more.disabled = false;
+        if (seq === state.seq) more.disabled = false;
     }
 }
 

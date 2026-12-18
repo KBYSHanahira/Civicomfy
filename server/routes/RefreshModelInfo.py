@@ -244,7 +244,7 @@ async def route_refresh_model_info(request):
                         version_info = result
                         if not model_id and version_info.get('modelId'):
                             model_id = version_info['modelId']
-                    elif isinstance(result, dict) and result.get('status_code') in (502, 503, 504):
+                    elif isinstance(result, dict):
                         print(f"[RefreshModelInfo] Skipping {entry['filename']}: HTTP {result.get('status_code')}")
                         entry_skipped = True
 
@@ -265,7 +265,7 @@ async def route_refresh_model_info(request):
                         result = None
                     if result and 'error' not in result:
                         model_info = result
-                    elif isinstance(result, dict) and result.get('status_code') in (502, 503, 504):
+                    elif isinstance(result, dict):
                         print(f"[RefreshModelInfo] Skipping {entry['filename']}: HTTP {result.get('status_code')}")
                         entry_skipped = True
 

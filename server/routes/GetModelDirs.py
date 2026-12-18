@@ -152,6 +152,8 @@ async def route_get_model_dirs(request):
             "base_dir": base_dir,
             "subdirs": subdirs,  # relative paths, "" represents the base root
         })
+    except ValueError as e:
+        return web.json_response({"error": str(e)}, status=400)
     except Exception as e:
         return web.json_response({"error": "Failed to list directories", "details": str(e)}, status=500)
 
@@ -190,6 +192,8 @@ async def route_create_model_dir(request):
             "created": rel_path,
             "abs_path": abs_path,
         })
+    except ValueError as e:
+        return web.json_response({"error": str(e)}, status=400)
     except Exception as e:
         return web.json_response({"error": "Failed to create directory", "details": str(e)}, status=500)
 
@@ -223,6 +227,8 @@ async def route_create_model_type(request):
 
         os.makedirs(abs_path, exist_ok=True)
         return web.json_response({"success": True, "name": safe, "path": abs_path})
+    except ValueError as e:
+        return web.json_response({"error": str(e)}, status=400)
     except Exception as e:
         return web.json_response({"error": "Failed to create model type folder", "details": str(e)}, status=500)
 

@@ -85,6 +85,8 @@ async def route_delete_output_image(request):
             "errors": errors,
         })
 
+    except ValueError:
+        return web.json_response({"error": "Invalid JSON format"}, status=400)
     except Exception as e:
         print(f"[Civicomfy] Error deleting output image(s): {e}")
         return web.json_response({"error": str(e)}, status=500)

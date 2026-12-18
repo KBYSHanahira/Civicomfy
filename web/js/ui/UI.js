@@ -1,13 +1,13 @@
 import { Feedback } from "./feedback.js";
 import { Dialog } from "./dialog.js";
 import { setupEventListeners } from "./handlers/eventListeners.js";
-import { handleDownloadSubmit, quickDownload, fetchAndDisplayDownloadPreview, debounceFetchDownloadPreview } from "./handlers/downloadHandler.js";
+import { handleDownloadSubmit, quickDownload, debounceFetchDownloadPreview } from "./handlers/downloadHandler.js";
 import { handleBrowseLoad } from "./handlers/browseHandler.js";
 import { handleSettingsSave, loadAndApplySettings, loadSettingsFromCookie, saveSettingsToCookie, applySettings, getDefaultSettings, saveBrowseSettings, loadBrowseSettings, saveMyModelsSettings, loadMyModelsSettings, loadDirectorySettings, saveDirectorySettings, loadThemePreference, saveThemePreference, saveGallerySettings, loadGallerySettings } from "./handlers/settingsHandler.js";
 import { startStatusUpdates, stopStatusUpdates, updateStatus, handleCancelDownload, handleRetryDownload, handleOpenPath, handleClearHistory } from "./handlers/statusHandler.js";
 import { handleMyModelsLoad, renderMyModels, handleMyModelOpenOnCivit, handleMyModelViewDetail, handleMyModelDelete } from "./handlers/myModelsHandler.js";
 import { initUploadTab } from "./handlers/uploadHandler.js";
-import { initMyPostsTab } from "./handlers/myPostsHandler.js";
+import { initMyPostsTab, loadMyPosts } from "./handlers/myPostsHandler.js";
 import { handleGalleryLoad, renderGalleryGrid, openGalleryLightbox, closeGalleryLightbox, lightboxPrev, lightboxNext, toggleGallerySelect, toggleLightboxSelect, updateGallerySelectionBar, deleteSelectedGallery, downloadSelectedGallery, postSelectedGallery, deleteGalleryImage, downloadCurrentLightboxImage, deleteCurrentLightboxImage } from "./handlers/galleryHandler.js";
 import { renderDownloadList } from "./statusRenderer.js";
 import { renderBrowseCards, showBrowseCardInfo } from "./searchRenderer.js";
@@ -40,7 +40,6 @@ export class CivitaiDownloaderUI {
         this._myModelsLoaded = false;
         this._galleryImages = [];
         this._galleryPage = 1;
-        this._galleryLoaded = false;
         this._lightboxIndex = 0;
         this._gallerySelected = new Set();
 
@@ -281,8 +280,10 @@ export class CivitaiDownloaderUI {
     }
 
     async loadAndPopulateSubdirs(modelType) {
+        const seq = this._subdirSeq = (this._subdirSeq || 0) + 1;
         try {
             const res = await CivitaiDownloaderAPI.getModelDirs(modelType);
+            if (seq !== this._subdirSeq) return;
             const select = this.subdirSelect;
             if (!select) return;
             const current = select.value;
@@ -306,6 +307,7 @@ export class CivitaiDownloaderUI {
             }
         } catch (e) {
             console.error('[Civicomfy] Failed to load subdirectories:', e);
+            if (seq !== this._subdirSeq) return;
             if (this.subdirSelect) {
                 this.subdirSelect.innerHTML = '<option value="">(root)</option>';
             }
@@ -653,17 +655,14 @@ export class CivitaiDownloaderUI {
             }
         }
         else if (tabId === 'gallery') {
-            if (!this._galleryLoaded) {
-                this._galleryLoaded = true;
-                this._galleryPage = 1;
-                this.handleGalleryLoad();
-            }
+            this.handleGalleryLoad();
         }
         else if (tabId === 'upload') {
             if (!this._post) initUploadTab(this);
         }
         else if (tabId === 'myposts') {
             if (!this._myPosts) initMyPostsTab(this);
+            else if (this._myPosts.apiKey !== this.settings.apiKey) loadMyPosts(this, true);
         }
         else if (tabId === 'settings') { this.applySettings(); }
         else if (tabId === 'directory') { this.loadDirectorySettings(); }
@@ -913,9 +912,8 @@ export class CivitaiDownloaderUI {
     saveGallerySettings = () => saveGallerySettings(this);
     loadGallerySettings = () => loadGallerySettings(this);
     handleDownloadSubmit = () => handleDownloadSubmit(this);
-    quickDownload = (version) => quickDownload(this, version);
+    quickDownload = (version, button) => quickDownload(this, version, button);
     handleBrowseLoad = () => handleBrowseLoad(this);
-    fetchAndDisplayDownloadPreview = () => fetchAndDisplayDownloadPreview(this);
     debounceFetchDownloadPreview = (delay) => debounceFetchDownloadPreview(this, delay);
     startStatusUpdates = () => startStatusUpdates(this);
     stopStatusUpdates = () => stopStatusUpdates(this);

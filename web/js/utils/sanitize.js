@@ -16,18 +16,21 @@ const FORBIDDEN_TAGS = new Set([
 // on* event handler, style, srcdoc, formaction, etc.) is dropped.
 const ALLOWED_ATTRS = new Set([
   'href', 'src', 'alt', 'title', 'width', 'height', 'target', 'rel',
-  'colspan', 'rowspan', 'class',
+  'colspan', 'rowspan',
 ]);
 
 // Attributes whose value is a URL — only safe schemes are permitted.
 const URL_ATTRS = new Set(['href', 'src']);
 
-function isSafeUrl(value) {
-  const v = String(value).trim();
+function isSafeUrl(value, attr) {
+  // Browsers drop tabs, newlines and leading control characters when parsing a
+  // URL, so "java&#9;script:" still runs: test the scheme with them removed.
+  const v = String(value).replace(/[\u0000-\u0020]/g, '');
   // Reject javascript:, data: (except images), vbscript:, etc. Allow relative
   // URLs, http(s), mailto, and inline image data URIs.
-  if (/^\s*(javascript|vbscript)\s*:/i.test(v)) return false;
-  if (/^\s*data\s*:/i.test(v)) return /^\s*data:image\//i.test(v);
+  if (/^(javascript|vbscript):/i.test(v)) return false;
+  // An SVG data URI is a script-capable document when opened as a link.
+  if (/^data:/i.test(v)) return attr === 'src' && /^data:image\//i.test(v);
   return true;
 }
 
@@ -59,7 +62,7 @@ export function sanitizeHtml(html) {
           const name = attr.name.toLowerCase();
           if (name.startsWith('on') || !ALLOWED_ATTRS.has(name)) {
             child.removeAttribute(attr.name);
-          } else if (URL_ATTRS.has(name) && !isSafeUrl(attr.value)) {
+          } else if (URL_ATTRS.has(name) && !isSafeUrl(attr.value, name)) {
             child.removeAttribute(attr.name);
           }
         }

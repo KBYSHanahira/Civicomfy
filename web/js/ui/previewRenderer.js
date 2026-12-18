@@ -5,6 +5,7 @@ import { sanitizeHtml } from "../utils/sanitize.js";
 import { buildCivitaiModelUrl } from "./handlers/settingsHandler.js";
 import { loadRequirements } from "./requirementsRenderer.js";
 
+let _lightboxCleanup = null;
 const PLACEHOLDER_IMAGE_URL = `/extensions/Civicomfy/images/placeholder.jpeg`;
 
 export function renderDownloadPreview(ui, data) {
@@ -262,8 +263,8 @@ export function renderDownloadPreview(ui, data) {
     wrapEl0.addEventListener('click', () => {
       const src = heroEl0.src;
       if (!src || src.includes('placeholder')) return;
-      const existing = document.getElementById('civitai-lightbox');
-      if (existing) existing.remove();
+      _lightboxCleanup?.();
+      document.getElementById('civitai-lightbox')?.remove();
       const lb = document.createElement('div');
       lb.id = 'civitai-lightbox';
       lb.className = 'civitai-lightbox';
@@ -289,6 +290,7 @@ export function renderDownloadPreview(ui, data) {
       lb.addEventListener('click', () => close());
       const onKey = (e) => { if (e.key === 'Escape') close(); };
       document.addEventListener('keydown', onKey);
+      _lightboxCleanup = close;
       document.body.appendChild(lb);
       zoomHandle = attachLightboxZoom(img, lb);
     });

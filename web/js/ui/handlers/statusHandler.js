@@ -35,6 +35,11 @@ export async function updateStatus(ui) {
 
         // Cache new state if it differs
         if (dataChanged) {
+            const wasCompleted = new Set(ui.statusData.history.filter(d => d.status === 'completed').map(d => d.id));
+            if (newStatusData.history.some(d => d.status === 'completed' && !wasCompleted.has(d.id))) {
+                ui._myModelsLoaded = false;
+                ui._installedIdsStale = true;
+            }
             ui.statusData = newStatusData;
         }
 
@@ -54,6 +59,7 @@ export async function updateStatus(ui) {
         }
     } catch (error) {
         console.error("[Civicomfy] Failed to update status:", error);
+        ui._statusNeedsRender = true;
         if (ui.activeTab === 'status') {
             const errorHtml = `<p class="cfy-preview-error">${esc(error.details || error.message)}</p>`;
             if (ui.activeListContainer) ui.activeListContainer.innerHTML = errorHtml;

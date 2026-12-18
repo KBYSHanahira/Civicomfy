@@ -25,7 +25,10 @@ def _installed(item):
 @prompt_server.routes.post("/civitai/model_requirements")
 async def route_model_requirements(request):
     """Companion files (text encoder, VAE, ...) a checkpoint needs, whether each is installed, and the size of those that are not."""
-    data = await get_request_json(request)
+    try:
+        data = await get_request_json(request)
+    except web.HTTPBadRequest as e:
+        return web.json_response({"error": e.reason}, status=e.status)
     if data.get("model_type") != "Checkpoint":
         return web.json_response({"items": []})
     api = HuggingFaceAPI((data.get("hf_token") or "").strip() or None)

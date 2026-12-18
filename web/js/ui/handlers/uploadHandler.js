@@ -39,11 +39,15 @@ export async function addToPost(ui, images) {
 
 async function loadPostPicker(ui, refresh = false) {
     const state = ui._post;
+    const seq = state.pickerSeq = (state.pickerSeq || 0) + 1;
     const grid = _q(ui, 'grid');
+    _q(ui, 'prev').disabled = true;
+    _q(ui, 'next').disabled = true;
     grid.innerHTML = '<p class="civitai-empty-state"><i class="fas fa-spinner fa-spin"></i> Loading…</p>';
     try {
         const select = _q(ui, 'subfolder');
         const data = await CivitaiDownloaderAPI.getOutputImages({ page: state.page, limit: PAGE_SIZE, subfolder: select.value, sort: 'time_desc', refresh });
+        if (seq !== state.pickerSeq) return;
         if (select.options.length <= 1) {
             data.subfolders.forEach(sf => select.append(new Option(sf, sf)));
         }
@@ -54,6 +58,9 @@ async function loadPostPicker(ui, refresh = false) {
         _q(ui, 'next').disabled = data.page >= data.total_pages;
         _renderPicker(ui);
     } catch (err) {
+        if (seq !== state.pickerSeq) return;
+        _q(ui, 'prev').disabled = state.page <= 1;
+        _q(ui, 'next').disabled = state.page >= state.totalPages;
         grid.innerHTML = '';
         const p = document.createElement('p');
         p.className = 'civitai-empty-state civitai-empty-state--error';

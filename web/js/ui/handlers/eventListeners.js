@@ -121,7 +121,7 @@ export function setupEventListeners(ui) {
     // Download form inputs
     ui.modelUrlInput.addEventListener('input', () => ui.debounceFetchDownloadPreview());
     ui.modelUrlInput.addEventListener('paste', () => ui.debounceFetchDownloadPreview(0));
-    ui.modelVersionIdInput.addEventListener('blur', () => ui.fetchAndDisplayDownloadPreview());
+    ui.modelVersionIdInput.addEventListener('input', () => ui.debounceFetchDownloadPreview());
 
     // --- DYNAMIC CONTENT LISTENERS (Event Delegation) ---
 
@@ -133,11 +133,16 @@ export function setupEventListeners(ui) {
             const threshold = Number(ui.settings?.nsfwBlurMinLevel ?? 4);
             const enabled = ui.settings?.hideMatureInSearch === true;
             if (enabled && Number.isFinite(nsfwLevel) && nsfwLevel >= threshold) {
+                // Remembered by download id: the list is rebuilt whenever progress changes.
+                const itemId = thumbContainer.closest('.civitai-download-item')?.dataset.id;
+                ui._revealedThumbs ??= new Set();
                 if (thumbContainer.classList.contains('blurred')) {
+                    ui._revealedThumbs.add(itemId);
                     thumbContainer.classList.remove('blurred');
                     const overlay = thumbContainer.querySelector('.civitai-nsfw-overlay');
                     if (overlay) overlay.remove();
                 } else {
+                    ui._revealedThumbs.delete(itemId);
                     thumbContainer.classList.add('blurred');
                     if (!thumbContainer.querySelector('.civitai-nsfw-overlay')) {
                         const ov = document.createElement('div');
@@ -242,6 +247,7 @@ export function setupEventListeners(ui) {
             clearTimeout(_browseSearchDebounce);
             _browseSearchDebounce = setTimeout(() => {
                 ui.browsePagination.currentPage = 1;
+                ui.saveBrowseSettings();
                 ui.handleBrowseLoad();
             }, 500);
         });
@@ -385,7 +391,7 @@ export function setupEventListeners(ui) {
                 event.preventDefault();
                 const { modelId, versionId } = downloadButton.dataset;
                 if (!modelId || !versionId) { ui.showToast("Error: Missing data for download.", "error"); return; }
-                ui.quickDownload(downloadButton.dataset);
+                ui.quickDownload(downloadButton.dataset, downloadButton);
                 return;
             }
 

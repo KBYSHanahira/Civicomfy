@@ -109,7 +109,6 @@ async def route_save_dir_settings(request):
                 os.makedirs(abs_path, exist_ok=True)
             except Exception as e:
                 warnings.append(f"{key}: could not create '{abs_path}' ({e})")
-                continue
             result[key] = abs_path
 
         if not save_dir_overrides(result):
@@ -120,6 +119,8 @@ async def route_save_dir_settings(request):
             "overrides": result,
             "warnings": warnings,
         })
+    except ValueError:
+        return web.json_response({"error": "Invalid JSON format"}, status=400)
     except Exception as e:
         return web.json_response(
             {"error": "Failed to save directory settings", "details": str(e)},

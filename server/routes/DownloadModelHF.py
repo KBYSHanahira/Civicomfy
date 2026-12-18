@@ -65,11 +65,11 @@ async def route_download_model_hf(request):
             if not ext:
                 _, api_ext = os.path.splitext(filename)
                 safe_name = base + (api_ext or "")
-            if os.path.splitext(safe_name)[1].lower() in EXECUTABLE_EXTENSIONS:
-                raise web.HTTPBadRequest(reason="Custom filename can't use an executable file extension.")
             final_filename = safe_name
         else:
             final_filename = sanitize_filename(filename)
+        if os.path.splitext(final_filename)[1].lower() in EXECUTABLE_EXTENSIONS:
+            raise web.HTTPBadRequest(reason="Filename can't use an executable file extension.")
 
         # --- Resolve subdirectory ---
         sub_path = ""
@@ -217,11 +217,11 @@ async def route_download_model_hf(request):
             },
         })
 
-    except web.HTTPException:
-        raise
+    except web.HTTPException as e:
+        return web.json_response({"error": e.reason}, status=e.status)
     except Exception as exc:
         print(f"[Server Download HF] Unexpected error: {exc}\n{traceback.format_exc()}")
-        raise web.HTTPInternalServerError(reason=one_line(exc))
+        return web.json_response({"error": one_line(exc)}, status=500)
 
 
 @prompt_server.routes.post("/civitai/get_model_details_hf")
@@ -255,8 +255,8 @@ async def route_get_model_details_hf(request):
             "size": file_info.get("size"),
         })
 
-    except web.HTTPException:
-        raise
+    except web.HTTPException as e:
+        return web.json_response({"error": e.reason}, status=e.status)
     except Exception as exc:
         print(f"[Server GetDetails HF] Unexpected error: {exc}\n{traceback.format_exc()}")
-        raise web.HTTPInternalServerError(reason=one_line(exc))
+        return web.json_response({"error": one_line(exc)}, status=500)

@@ -9,6 +9,8 @@ import json
 import requests
 import subprocess
 import platform
+import re
+import shutil
 import sys
 from typing import List, Dict, Any, Optional, TYPE_CHECKING
 
@@ -26,6 +28,10 @@ from ..utils.helpers import load_dir_overrides
 # Place it in the root of the extension directory
 HISTORY_FILE_PATH = os.path.join(PLUGIN_ROOT, "download_history.json")
 
+# ChunkDownloader's temporary names: "<file>.<download id>.part" and ".<file>.parts_<download id>".
+_PART_FILE = re.compile(r".+\.dl_\d+_\d+_.{0,10}\.part$")
+_PARTS_DIR = re.compile(r"^\..+\.parts_dl_\d+_\d+_.{0,10}$")
+
 class DownloadManager:
     """Manages a queue of downloads, running them concurrently and saving metadata."""
 
@@ -42,6 +48,44 @@ class DownloadManager:
         self._process_thread: threading.Thread = threading.Thread(target=self._process_queue, daemon=True)
         print(f"Civitai Download Manager starting (Max Concurrent: {self.max_concurrent}).")
         self._process_thread.start()
+        threading.Thread(target=self._remove_stale_partials, daemon=True).start()
+
+    def _remove_stale_partials(self):
+        """Delete .part files and .parts_ folders left by a download that never finished (ComfyUI was killed
+        mid-download). Only names carrying a download id are touched, and only once they are an hour old, so a
+        download still running in another ComfyUI on the same folders is left alone."""
+        roots = [p for name, (paths, _exts) in folder_paths.folder_names_and_paths.items()
+                 if name not in ("custom_nodes", "configs") for p in paths]
+        roots.append(folder_paths.models_dir)
+        roots.extend(load_dir_overrides().values())
+        cutoff = time.time() - 3600
+        seen = set()
+        for root in roots:
+            for dirpath, dirnames, filenames in os.walk(root):
+                real = os.path.realpath(dirpath)
+                if real in seen:
+                    dirnames[:] = []
+                    continue
+                seen.add(real)
+                stale = [n for n in filenames if _PART_FILE.match(n)] + [n for n in dirnames if _PARTS_DIR.match(n)]
+                for name in stale:
+                    path = os.path.join(dirpath, name)
+                    try:
+                        # A part folder's own mtime stops changing once its part files exist; they keep growing.
+                        is_dir = os.path.isdir(path)
+                        mtimes = [os.path.getmtime(path)]
+                        if is_dir:
+                            mtimes += [os.path.getmtime(os.path.join(path, f)) for f in os.listdir(path)]
+                        if max(mtimes) > cutoff:
+                            continue
+                        if is_dir:
+                            shutil.rmtree(path)
+                        else:
+                            os.remove(path)
+                        print(f"[Manager] Removed unfinished download left behind: {path}")
+                    except OSError as e:
+                        print(f"[Manager] Warning: Could not remove unfinished download {path}: {e}")
+                dirnames[:] = [n for n in dirnames if not _PARTS_DIR.match(n)]
 
     # --- add_to_queue remains largely the same, ensuring all necessary fields are initialized ---
     def add_to_queue(self, download_info: Dict[str, Any]) -> str:
@@ -439,6 +483,8 @@ class DownloadManager:
                 # Only update if value is provided
                 if item.get("status") in ("completed", "failed", "cancelled"):
                     status = None  # a late progress update must not revive a finished download
+                elif item.get("status") == "cancelling" and status not in ("completed", "failed", "cancelled"):
+                    status = None  # nor turn a cancel back into "downloading"
                 if status is not None and item.get("status") != status:
                     item["status"] = status
                     updated = True
@@ -582,6 +628,9 @@ class DownloadManager:
              else:
                  return # Exit if no URL and no version info to search
 
+        # The CDN serves the original=true rendition as application/octet-stream; a sized one comes back as an image.
+        thumbnail_url = thumbnail_url.replace('/original=true', '/width=450')
+
         base, _ = os.path.splitext(output_path)
         preview_filename = base + PREVIEW_SUFFIX
         preview_path = os.path.join(os.path.dirname(output_path), preview_filename)
@@ -662,7 +711,9 @@ class DownloadManager:
                 final_status = "completed"
                 print(f"[Downloader Wrapper {download_id}] Download completed successfully for '{filename}'.")
                 try:
-                    self._save_civitai_metadata(download_info)
+                    # Hugging Face downloads carry no Civitai info to save.
+                    if download_info.get('civitai_version_info'):
+                        self._save_civitai_metadata(download_info)
                     self._download_and_save_preview(download_info)
                 except Exception as meta_err:
                      print(f"[Downloader Wrapper {download_id}] Error during post-download metadata/preview saving: {meta_err}")

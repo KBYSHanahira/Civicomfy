@@ -19,13 +19,14 @@ const _browseHitData = new Map();
 // kept for the lifetime of the session.
 const _versionSizes = new Map();      // versionId (string) -> { sizeKB, name }
 const _sizeLookedUpModels = new Set(); // model ids already asked about
+let _lightboxCleanup = null;
 
 /**
  * Open a fullscreen lightbox to zoom an image or video.
  */
 function _openLightbox(url, isVideo = false) {
-    const existing = document.getElementById('civitai-lightbox');
-    if (existing) existing.remove();
+    _lightboxCleanup?.();
+    document.getElementById('civitai-lightbox')?.remove();
 
     const lb = document.createElement('div');
     lb.id = 'civitai-lightbox';
@@ -72,6 +73,7 @@ function _openLightbox(url, isVideo = false) {
     // ESC key closes lightbox
     const onKey = (e) => { if (e.key === 'Escape') close(); };
     document.addEventListener('keydown', onKey);
+    _lightboxCleanup = close;
 
     document.body.appendChild(lb);
 
@@ -873,7 +875,7 @@ function _renderBrowseInfoModal(ui, hit) {
             if (!btn) return;
             e.preventDefault();
             if (!btn.dataset.modelId || !btn.dataset.versionId) { ui.showToast('Missing version data.', 'error'); return; }
-            ui.quickDownload(btn.dataset);
+            ui.quickDownload(btn.dataset, btn);
         });
 
         _hydrateModelSizes(ui, [hit], versList);

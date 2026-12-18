@@ -235,6 +235,8 @@ export class Dialog {
     if (isPrompt) {
       input.focus();
       input.select();
+    } else if (request.kind === 'confirm' && (tone === 'warning' || tone === 'error')) {
+      cancelBtn.focus();
     } else {
       confirmBtn.focus();
     }

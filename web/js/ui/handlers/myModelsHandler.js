@@ -46,6 +46,8 @@ function _attachThumbWithFallback(img, model, size) {
 
 // Track the CiviComfyModelInfo node added to workflow so it can be updated
 let _workflowNodeId = null;
+let _detailCleanup = null;
+let _lightboxCleanup = null;
 
 /**
  * Load local models from the server, populate type filter, and render the list.
@@ -472,6 +474,7 @@ export function showModelDetailModal(model, opts = {}) {
     const attachTo = opts.attachTo || ui.modal || document.body;
 
     // Remove any existing detail modal (search document-wide to cover both mounts)
+    _detailCleanup?.();
     document.getElementById('civitai-mymodel-detail-modal')?.remove();
 
     const overlay = document.createElement('div');
@@ -584,6 +587,7 @@ export function showModelDetailModal(model, opts = {}) {
             img.src = imgUrl;
         }
         img.addEventListener('click', () => {
+            _lightboxCleanup?.();
             const lb = document.createElement('div');
             lb.id = 'civitai-lightbox';
             lb.className = 'civitai-lightbox';
@@ -620,6 +624,7 @@ export function showModelDetailModal(model, opts = {}) {
             lb.addEventListener('click', () => closeLb());
             const onLbKey = (e) => { if (e.key === 'Escape') closeLb(); };
             document.addEventListener('keydown', onLbKey);
+            _lightboxCleanup = closeLb;
             document.body.appendChild(lb);
             zoomHandle = attachLightboxZoom(zoomImg, lb);
         });
@@ -909,6 +914,7 @@ export function showModelDetailModal(model, opts = {}) {
 
     // Close on backdrop click or close button
     const _close = () => { overlay.remove(); document.removeEventListener('keydown', onEsc); };
+    _detailCleanup = _close;
     closeBtn.addEventListener('click', _close);
     overlay.addEventListener('click', e => { if (e.target === overlay) _close(); });
 
@@ -923,11 +929,13 @@ export async function handleMyModelDelete(ui, relPath, name, btn) {
     });
     if (!ok) return;
 
+    const label = btn.innerHTML;
     btn.disabled = true;
     btn.innerHTML = '<i class="fas fa-spinner fa-spin"></i>';
 
     try {
         await CivitaiDownloaderAPI.deleteModel(relPath);
+        ui._installedIdsStale = true;
         ui.showToast(`Deleted: ${name}`, 'success', 3000);
         if (ui._myModelsAll) {
             ui._myModelsAll = ui._myModelsAll.filter(m => m.rel_path !== relPath);
@@ -936,6 +944,6 @@ export async function handleMyModelDelete(ui, relPath, name, btn) {
     } catch (err) {
         ui.showToast(err.details || err.message || 'Failed to delete model.', 'error');
         btn.disabled = false;
-        btn.innerHTML = '<i class="fas fa-trash-alt"></i> Delete';
+        btn.innerHTML = label;
     }
 }

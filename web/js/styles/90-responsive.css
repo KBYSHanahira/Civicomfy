@@ -11,9 +11,15 @@
     width: var(--cfy-rail-w);
     transform: translateX(-102%);
     box-shadow: var(--cfy-shadow-lg);
+    /* Hidden once closed, so Tab cannot walk into the off-screen drawer. */
+    visibility: hidden;
+    transition: transform var(--cfy-transition), visibility 0s linear var(--cfy-dur-2);
+  }
+  .civitai-downloader-modal-content.rail-open .civitai-rail {
+    transform: translateX(0);
+    visibility: visible;
     transition: transform var(--cfy-transition);
   }
-  .civitai-downloader-modal-content.rail-open .civitai-rail { transform: translateX(0); }
   .civitai-downloader-modal-content.rail-collapsed .civitai-rail {
     flex-basis: var(--cfy-rail-w);
     width: var(--cfy-rail-w);
@@ -160,6 +166,16 @@
   .civitai-form-actions .civitai-form-actions-hint { display: none; }
   .civitai-form-actions .civitai-button { flex: 1 1 auto; }
   .civitai-empty-state { padding: 24px 14px; }
+}
+
+/* Short windows: tighten the docked rail so all nine sections fit without scrolling. */
+@media (max-height: 820px) and (min-width: 881px) {
+  .civitai-downloader-tabs { padding-top: 8px; }
+  .civitai-nav-group { margin-bottom: 6px; }
+  .civitai-nav-group-label { padding-top: 2px; padding-bottom: 2px; }
+  .civitai-downloader-tab { min-height: 34px; padding-top: 6px; padding-bottom: 6px; }
+  .civitai-rail-footer { padding-top: 4px; padding-bottom: 6px; }
+  .civitai-rail-action { min-height: 30px; padding-top: 4px; padding-bottom: 4px; }
 }
 
 /* Directory rows: label on its own line, then path + reset side by side. */

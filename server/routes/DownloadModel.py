@@ -246,9 +246,9 @@ async def route_download_model(request):
             if not ext:
                 _, api_ext = os.path.splitext(api_filename)
                 ext = api_ext or ".safetensors"
-            if ext.lower() in EXECUTABLE_EXTENSIONS:
-                raise web.HTTPBadRequest(reason="Custom filename can't use an executable file extension.")
             final_filename = base + ext
+        if os.path.splitext(final_filename)[1].lower() in EXECUTABLE_EXTENSIONS:
+            raise web.HTTPBadRequest(reason="Filename can't use an executable file extension.")
 
         # Get the target base directory for the selected model type, allow explicit root
         if explicit_save_root:

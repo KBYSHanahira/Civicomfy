@@ -29,7 +29,7 @@ export function renderDownloadList(ui, items, container, emptyMessage) {
     const thumbnail = item.thumbnail || PLACEHOLDER_IMAGE_URL;
     const nsfwLevel = Number(item.thumbnail_nsfw_level ?? 0);
     const blurMinLevel = Number(ui.settings?.nsfwBlurMinLevel ?? 4);
-    const shouldBlur = ui.settings?.hideMatureInSearch === true && nsfwLevel >= blurMinLevel;
+    const shouldBlur = ui.settings?.hideMatureInSearch === true && nsfwLevel >= blurMinLevel && !ui._revealedThumbs?.has(id);
     const connectionType = item.connection_type || "N/A";
 
     let progressBarClass = '';
@@ -74,7 +74,7 @@ export function renderDownloadList(ui, items, container, emptyMessage) {
 
     const statusModifier = {
       downloading: 'active', starting: 'active', queued: 'queued',
-      completed: 'completed', failed: 'failed', cancelled: 'cancelled',
+      completed: 'completed', failed: 'failed', cancelled: 'cancelled', cancelling: 'cancelled',
     }[status] || 'queued';
     const timeTooltip = durationTooltip || endedTooltip || startedTooltip || addedTooltip;
 

@@ -79,6 +79,8 @@ class ChunkDownloader:
         
         # Download state
         self.total_size = self.known_size or 0
+        # known_size comes from Civitai's rounded sizeKB; only a Content-Length makes the size exact.
+        self._size_exact = False
         self.downloaded = 0
         self.connection_type = "N/A"
         self.error = None
@@ -121,8 +123,9 @@ class ChunkDownloader:
             self.cancelled_by_user = True
             self.cancel_event.set()
             self.error = "Download cancelled by user"
+            # Not terminal yet: the slot is freed only when download() has stopped its threads and cleaned up.
             if self.manager and self.download_id:
-                self.manager._update_download_status(self.download_id, status="cancelled", error=self.error)
+                self.manager._update_download_status(self.download_id, status="cancelling", error=self.error)
 
     def abort(self, reason: str):
         """Stop all worker threads because of a failure, preserving the cause.
@@ -136,8 +139,8 @@ class ChunkDownloader:
             print(f"[Downloader {self.download_id or 'N/A'}] Aborting download: {self.error}")
             self.cancel_event.set()
 
-    def _cleanup_temp(self, success: bool):
-        """Remove temporary directory and potentially the output file."""
+    def _cleanup_temp(self, keep_part: bool = False):
+        """Remove the temporary directory and, unless keep_part, the incomplete download."""
         # Clean up temp directory. A straggler thread that outlived the join
         # bound may still hold a part file open, which on Windows makes rmtree
         # raise rather than skip, so retry briefly before giving up — otherwise
@@ -154,7 +157,7 @@ class ChunkDownloader:
                         time.sleep(0.5)
 
         # Remove the incomplete download; output_path itself is never touched here.
-        if self.write_path.exists():
+        if not keep_part and self.write_path.exists():
             try:
                 self.write_path.unlink()
                 print(f"[Downloader {self.download_id}] Removed incomplete download: {self.write_path}")
@@ -188,9 +191,11 @@ class ChunkDownloader:
 
             # The server's byte count beats the size hint from Civitai's metadata (sizeKB is a rounded float)
             head_size = int(response.headers.get('Content-Length') or 0)
-            if head_size > 0 and not response.headers.get('Content-Encoding') and head_size != self.total_size:
-                self.total_size = head_size
-                print(f"[Downloader {self.download_id}] Got file size from HEAD: {self.total_size} bytes")
+            if head_size > 0 and not response.headers.get('Content-Encoding'):
+                self._size_exact = True
+                if head_size != self.total_size:
+                    self.total_size = head_size
+                    print(f"[Downloader {self.download_id}] Got file size from HEAD: {self.total_size} bytes")
             
             print(f"[Downloader {self.download_id}] HEAD Check OK - Final URL: {final_url}, Range Support: {supports_ranges}")
             return final_url, supports_ranges
@@ -204,12 +209,36 @@ class ChunkDownloader:
             if hasattr(e, 'response') and e.response is not None:
                 status_code = e.response.status_code
                 http_error_details = f" (Status Code: {status_code})"
-            print(f"[Downloader {self.download_id}] Warning: HEAD request failed{http_error_details}. Proceeding with Single connection.")
-            return self.initial_url, False
+            print(f"[Downloader {self.download_id}] Warning: HEAD request failed{http_error_details}. Probing with a one-byte GET.")
+            return self._probe_with_get()
             
         except Exception as e:
             print(f"[Downloader {self.download_id}] Warning: Unexpected error during HEAD request: {e}. Proceeding with Single connection.")
             return self.initial_url, False
+
+    def _probe_with_get(self) -> Tuple[str, bool]:
+        """Range support, size and final URL from a one-byte GET, for servers whose signed links refuse HEAD."""
+        response = None
+        try:
+            response = requests.get(self.initial_url, stream=True, allow_redirects=True, timeout=self.HEAD_REQUEST_TIMEOUT,
+                                    headers=self._get_request_headers(self.initial_url, add_range='bytes=0-0'))
+            response.raise_for_status()
+            self.url = response.url
+            # "bytes 0-0/12345": only a 206 with a total proves ranges work and gives the exact size.
+            total = (response.headers.get('Content-Range') or '').rpartition('/')[2]
+            if response.status_code == 206 and total.isdigit():
+                self.total_size = int(total)
+                self._size_exact = True
+                print(f"[Downloader {self.download_id}] GET probe OK - Final URL: {self.url}, Range Support: True, Size: {self.total_size}")
+                return self.url, True
+            print(f"[Downloader {self.download_id}] GET probe: no range support. Proceeding with Single connection.")
+            return self.url, False
+        except requests.exceptions.RequestException as e:
+            print(f"[Downloader {self.download_id}] Warning: GET probe failed ({_http_error_detail(e)}). Proceeding with Single connection.")
+            return self.initial_url, False
+        finally:
+            if response is not None:
+                response.close()
 
     def _update_progress(self, chunk_len: int):
         """Thread-safe update of download progress and speed calculation."""
@@ -408,97 +437,106 @@ class ChunkDownloader:
             self.manager._update_download_status(self.download_id, connection_type=self.connection_type, status="downloading")
 
         print(f"[Downloader {self.download_id}] Using standard single-connection download for {self.output_path.name}...")
-        
+
         self._start_time = self._start_time or time.monotonic()
         self._last_update_time = self._start_time
         self._last_downloaded_bytes = 0
-        self.downloaded = 0
-        
-        response = None
-        
-        try:
-            request_headers = self._get_request_headers(self.url)
-            response = requests.get(self.url, stream=True, timeout=self.DOWNLOAD_TIMEOUT, 
-                                    allow_redirects=True, headers=request_headers)
-            response.raise_for_status()
+        self.output_path.parent.mkdir(parents=True, exist_ok=True)
 
-            # Update URL after potential redirects
-            final_get_url = response.url
-            if final_get_url != self.url:
-                print(f"[Downloader {self.download_id}] URL redirected during GET to: {final_get_url}")
-                self.url = final_get_url
+        retries = 3
+        for current_try in range(retries):
+            if self.is_cancelled:
+                return False
+            # Every attempt rewrites write_path from byte 0.
+            self._rewind_progress(self.downloaded)
+            request_url = self.url
+            response = None
+            try:
+                request_headers = self._get_request_headers(request_url)
+                response = requests.get(request_url, stream=True, timeout=self.DOWNLOAD_TIMEOUT,
+                                        allow_redirects=True, headers=request_headers)
+                response.raise_for_status()
 
-            # Get/confirm file size
-            get_size = int(response.headers.get('Content-Length') or 0)
-            if get_size > 0 and not response.headers.get('Content-Encoding'):
-                if get_size != self.total_size:
-                    self.total_size = get_size
-                    print(f"[Downloader {self.download_id}] Obtained file size via fallback GET: {self.total_size}")
-            elif self.total_size <= 0:
-                print(f"[Downloader {self.download_id}] Warning: File size unknown. Progress may be inaccurate.")
+                if response.url != self.url:
+                    print(f"[Downloader {self.download_id}] URL redirected during GET to: {response.url}")
+                    self.url = response.url
 
-            # Ensure output directory exists
-            self.output_path.parent.mkdir(parents=True, exist_ok=True)
+                get_size = int(response.headers.get('Content-Length') or 0)
+                if get_size > 0 and not response.headers.get('Content-Encoding'):
+                    self._size_exact = True
+                    if get_size != self.total_size:
+                        self.total_size = get_size
+                        print(f"[Downloader {self.download_id}] Obtained file size via fallback GET: {self.total_size}")
+                elif self.total_size <= 0:
+                    print(f"[Downloader {self.download_id}] Warning: File size unknown. Progress may be inaccurate.")
 
-            with open(self.write_path, 'wb') as f:
-                for chunk in response.iter_content(self.chunk_size):
-                    if self.is_cancelled:
-                        print(f"[Downloader {self.download_id}] Fallback download cancelled.")
-                        return False
-                    if chunk:
-                        bytes_written = f.write(chunk)
-                        self._update_progress(bytes_written)
+                with open(self.write_path, 'wb') as f:
+                    for chunk in response.iter_content(self.chunk_size):
+                        if self.is_cancelled:
+                            print(f"[Downloader {self.download_id}] Fallback download cancelled.")
+                            return False
+                        if chunk:
+                            self._update_progress(f.write(chunk))
 
-                    
-
-            # Verify download size if known
-            if self.total_size > 0 and self.downloaded != self.total_size and not self.error:
                 # The connection closed early; keeping this file would leave a corrupt model.
-                self.error = f"Size mismatch. Expected {self.total_size} bytes, got {self.downloaded}."
-                print(f"[Downloader {self.download_id}] Error: {self.error}")
+                if self._size_exact and self.downloaded != self.total_size:
+                    raise ValueError(f"Size mismatch. Expected {self.total_size} bytes, got {self.downloaded}.")
+
+                print(f"[Downloader {self.download_id}] Fallback download completed.")
+                return not self.error
+
+            except (requests.exceptions.RequestException, ValueError) as e:
+                if self.is_cancelled:
+                    return False
+                error_msg_detail = _http_error_detail(e)
+                status_code = getattr(getattr(e, 'response', None), 'status_code', None)
+                if status_code in (401, 403) and self._refresh_url(request_url):
+                    print(f"[Downloader {self.download_id}] Download link was refused, using a fresh one.")
+                    continue
+                # Other 4xx answers will not change on a retry.
+                permanent = status_code is not None and status_code < 500 and status_code != 429
+                if permanent or current_try == retries - 1:
+                    if not self.error:
+                        self.error = f"Fallback download failed: {error_msg_detail}"
+                    print(f"[Downloader {self.download_id}] Error during fallback download: {self.error}")
+                    return False
+                print(f"[Downloader {self.download_id}] Warning: Fallback download failed (Try {current_try+1}/{retries}): {error_msg_detail}. Retrying.")
+                time.sleep(2 * (current_try + 1))
+
+            except Exception as e:
+                if not self.error:
+                    self.error = f"Fallback download failed: {e}"
+                print(f"[Downloader {self.download_id}] Error during fallback download: {self.error}")
                 return False
 
-            print(f"[Downloader {self.download_id}] Fallback download completed.")
-            return not self.error
-
-        except requests.exceptions.RequestException as e:
-            error_msg_detail = _http_error_detail(e)
-
-            if not self.error:
-                self.error = f"Fallback download failed: {error_msg_detail}"
-            print(f"[Downloader {self.download_id}] Error during fallback download: {self.error}")
-            return False
-            
-        except Exception as e:
-            if not self.error:
-                self.error = f"Fallback download failed: {e}"
-            print(f"[Downloader {self.download_id}] Error during fallback download: {self.error}")
-            return False
-            
-        finally:
-            if response:
-                response.close()
+            finally:
+                if response:
+                    response.close()
+        return False
 
     def download(self) -> bool:
         """Main download method that chooses between multi-connection or fallback approach."""
         self._start_time = time.monotonic()
+        self._last_update_time = self._start_time
         self.downloaded = 0
         self.error = None
         self.threads = []
         self.part_files = []
         success = False
+        keep_part = False
 
         # Clean up any existing temp directory
         if self.temp_dir.exists():
             print(f"[Downloader {self.download_id}] Warning: Removing leftover temp directory: {self.temp_dir}")
-            self._cleanup_temp(success=False)
+            self._cleanup_temp()
 
         # Check range support and get final URL
         final_url, supports_ranges = self._get_range_support_and_url()
         
         # Decide on download strategy
         use_multi_connection = False
-        if supports_ranges and self.num_connections > 1 and self.total_size > 0:
+        # Ranges are cut from total_size, so it must be the server's exact byte count.
+        if supports_ranges and self.num_connections > 1 and self._size_exact:
             if self.total_size > self.MIN_SIZE_FOR_MULTI_MB * 1024 * 1024:
                 use_multi_connection = True
             else:
@@ -523,7 +561,25 @@ class ChunkDownloader:
                     self.error = "Single connection download failed."
 
             if success and not self.is_cancelled and not self.error:
-                os.replace(self.write_path, self.output_path)
+                for attempt in range(5):
+                    try:
+                        os.replace(self.write_path, self.output_path)
+                        break
+                    except PermissionError:
+                        # Windows refuses while the old file is open, e.g. a model ComfyUI has loaded.
+                        if attempt == 4:
+                            success = False
+                            # Out of the .part name, so the startup cleanup of unfinished downloads never takes it.
+                            kept = self.output_path.with_name(self.output_path.name + ".new")
+                            try:
+                                os.replace(self.write_path, kept)
+                            except OSError:
+                                kept = self.write_path
+                                keep_part = True
+                            self.error = (f"{self.output_path.name} is in use, so it was not replaced. "
+                                          f"The finished download was kept as {kept.name}; put it in place once the model is unloaded.")
+                        else:
+                            time.sleep(1)
 
         except KeyboardInterrupt:
             print(f"[Downloader {self.download_id}] Interrupted! Signalling cancellation.")
@@ -543,7 +599,7 @@ class ChunkDownloader:
 
         finally:
             # Cleanup and final status update
-            self._cleanup_temp(success=success and not self.is_cancelled and not self.error)
+            self._cleanup_temp(keep_part=keep_part)
 
             if self.manager and self.download_id:
                 final_status = "completed" if success else ("cancelled" if self.cancelled_by_user else "failed")

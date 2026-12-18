@@ -26,6 +26,7 @@ export async function fetchAndDisplayDownloadPreview(ui) {
     if (!ui.modelUrlInput || !ui.downloadPreviewArea) return;
     const modelUrlOrId = ui.modelUrlInput.value.trim();
     const versionId = ui.modelVersionIdInput ? ui.modelVersionIdInput.value.trim() : '';
+    ui._previewFor = null;
 
     if (!modelUrlOrId) {
         ui._previewSeq = (ui._previewSeq || 0) + 1; // drop a request still in flight
@@ -93,6 +94,7 @@ export async function fetchAndDisplayDownloadPreview(ui) {
         if (stale()) return;
         if (result && result.success) {
             ui.renderDownloadPreview(result);
+            ui._previewFor = `${modelUrlOrId}|${versionId}`;
             // Auto-select model type save location based on Civitai model type
             if (result.model_type) {
                 await ui.autoSelectModelTypeFromCivitai(result.model_type, result.base_model);
@@ -110,9 +112,10 @@ export async function fetchAndDisplayDownloadPreview(ui) {
 }
 
 // Browse download button: queue the version straight away and stay on the current tab.
-export async function quickDownload(ui, { modelId, versionId, modelType, baseModel, modelName }) {
+export async function quickDownload(ui, { modelId, versionId, modelType, baseModel, modelName }, button) {
     const typeKey = ui.inferFolderFromCivitaiType(modelType, baseModel) || ui.settings.defaultModelType;
     const connections = Math.max(1, Math.min(16, parseInt(ui.downloadConnectionsInput.value, 10) || 1));
+    if (button) button.disabled = true;
     try {
         const result = await CivitaiDownloaderAPI.downloadModel({
             model_url_or_id: modelId,
@@ -131,12 +134,19 @@ export async function quickDownload(ui, { modelId, versionId, modelType, baseMod
         } else {
             ui.showToast(result?.message || `Unexpected status: ${result?.status}`, result?.status?.startsWith('exists') ? 'info' : 'warning', 6000);
         }
-        if (modelType === 'Checkpoint' && baseModel) {
-            const { items } = await CivitaiDownloaderAPI.getModelRequirements({ base_model: baseModel, model_type: modelType, hf_token: ui.settings.hfToken || '' });
-            await queueRequirements(ui, items.filter(item => !item.installed && !item.optional));
-        }
     } catch (error) {
         ui.showToast(`Download failed: ${error.details || error.message || 'Unknown error'}`, 'error', 6000);
+        return;
+    } finally {
+        if (button) button.disabled = false;
+    }
+    if (modelType === 'Checkpoint' && baseModel) {
+        try {
+            const { items } = await CivitaiDownloaderAPI.getModelRequirements({ base_model: baseModel, model_type: modelType, hf_token: ui.settings.hfToken || '' });
+            await queueRequirements(ui, items.filter(item => !item.installed && !item.optional));
+        } catch (error) {
+            ui.showToast(`Could not queue required files: ${error.details || error.message || 'Unknown error'}`, 'warning', 6000);
+        }
     }
 }
 
@@ -175,8 +185,9 @@ export async function handleDownloadSubmit(ui) {
         api_key: ui.settings.apiKey
     };
 
+    const previewMatches = ui._previewFor === `${modelUrlOrId}|${ui.modelVersionIdInput.value.trim()}`;
     const fileSelectEl = ui.modal.querySelector('#civitai-file-select');
-    if (fileSelectEl && fileSelectEl.value) {
+    if (previewMatches && fileSelectEl && fileSelectEl.value) {
         const fid = parseInt(fileSelectEl.value, 10);
         if (!Number.isNaN(fid)) params.file_id = fid;
     }
@@ -202,7 +213,7 @@ export async function handleDownloadSubmit(ui) {
             console.warn("Unexpected success response from /civitai/download:", result);
             ui.showToast(`Unexpected status: ${result.status} - ${result.message || ''}`, 'info');
         }
-        await queueRequirements(ui);
+        if (previewMatches) await queueRequirements(ui);
     } catch (error) {
         const message = `Download failed: ${error.details || error.message || 'Unknown error'}`;
         console.error("Download Submit Error:", error);

@@ -43,8 +43,10 @@ def save_dir_overrides(data: Dict[str, str]) -> bool:
             for k, v in (data or {}).items()
             if isinstance(v, str) and v.strip()
         }
-        with open(DIR_OVERRIDES_FILE, "w", encoding="utf-8") as f:
+        tmp = DIR_OVERRIDES_FILE + ".tmp"
+        with open(tmp, "w", encoding="utf-8") as f:
             json.dump(clean, f, indent=2)
+        os.replace(tmp, DIR_OVERRIDES_FILE)
         return True
     except Exception as e:
         print(f"[Civicomfy] Error writing directory overrides file: {e}")
@@ -215,8 +217,13 @@ def parse_civitai_input(url_or_id: str) -> tuple[int | None, int | None]:
                      # Take the part right after /models/ and check if it's digits
                      potential_id_str = path_parts[models_index + 1]
                      if potential_id_str.isdigit():
-                          model_id_from_path = int(potential_id_str)
-                          print(f"Found Model ID {model_id_from_path} in URL path.")
+                          # /api/download/models/<id> carries a version id, not a model id.
+                          if "download" in path_parts[:models_index]:
+                              if version_id is None:
+                                  version_id = int(potential_id_str)
+                          else:
+                              model_id_from_path = int(potential_id_str)
+                              print(f"Found Model ID {model_id_from_path} in URL path.")
              except (ValueError, IndexError, TypeError):
                   print(f"Warning: Found /models/ in path but couldn't parse ID from {path_parts}")
 
@@ -331,10 +338,10 @@ def select_primary_file(files: List[Dict[str, Any]]) -> Optional[Dict[str, Any]]
         if not isinstance(file_obj, dict): return 99
         if not file_obj.get('downloadUrl'): return 98 # Deprioritize files without URL
 
-        name_lower = file_obj.get("name", "").lower()
-        meta = file_obj.get("metadata", {}) or {}
-        format_type = meta.get("format", "").lower()
-        size_type = meta.get("size", "").lower()
+        name_lower = (file_obj.get("name") or "").lower()
+        meta = file_obj.get("metadata") or {}
+        format_type = (meta.get("format") or "").lower()
+        size_type = (meta.get("size") or "").lower()
         
         # Fallback to file extension if format metadata missing
         is_safetensor = ".safetensors" in name_lower or format_type == "safetensor"

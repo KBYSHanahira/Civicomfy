@@ -2,6 +2,7 @@
 # File: api/huggingface.py
 # ================================================
 import re
+import urllib.parse
 import requests
 from typing import Optional, Dict, Any
 
@@ -61,7 +62,8 @@ class HuggingFaceAPI:
         repo_id = match.group(1)
         revision = match.group(3)
         filepath = match.group(4)
-        filename = filepath.split("/")[-1]
+        # A link copied from the browser is percent-encoded; the file on disk should not be.
+        filename = urllib.parse.unquote(filepath.split("/")[-1])
         download_url = f"{self.BASE_URL}/{repo_id}/resolve/{revision}/{filepath}"
 
         return {

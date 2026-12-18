@@ -94,7 +94,7 @@ def _read_info(image_path):
                 "kind": kind,
                 "name": sidecar.get("ModelName") or name,
                 "version": sidecar.get("VersionName"),
-                "version_id": int(version_id) if version_id else None,
+                "version_id": int(version_id) if str(version_id).isdigit() else None,
                 "weight": inputs.get("strength_model") if kind == "LORA" else None,
             })
     linkable = next((r for r in info["resources"] if r["version_id"]), None)
@@ -114,7 +114,7 @@ def _mcp_call(api_key, tool, arguments):
     response.raise_for_status()
     body = response.json()
     if "error" in body:
-        raise RuntimeError(one_line(body["error"].get("message", body["error"])))
+        raise RuntimeError(one_line(body["error"].get("message", body["error"]) if isinstance(body["error"], dict) else body["error"]))
     result = body["result"]
     content = result.get("structuredContent") or {}
     if result.get("isError") or content.get("ok") is False:
@@ -187,7 +187,10 @@ def _inspect_all(items):
 @prompt_server.routes.post("/civitai/upload_preview")
 async def route_upload_preview(request):
     """The model each image would be linked to, in request order."""
-    data = await get_request_json(request)
+    try:
+        data = await get_request_json(request)
+    except web.HTTPBadRequest as e:
+        return web.json_response({"error": e.reason}, status=e.status)
     items = data.get("images")
     if not isinstance(items, list):
         return web.json_response({"error": "Missing 'images' list"}, status=400)
@@ -198,7 +201,10 @@ async def route_upload_preview(request):
 @prompt_server.routes.post("/civitai/upload_to_civitai")
 async def route_upload_to_civitai(request):
     """Upload the images as Civitai posts, one per detected model; drafts unless publish is true."""
-    data = await get_request_json(request)
+    try:
+        data = await get_request_json(request)
+    except web.HTTPBadRequest as e:
+        return web.json_response({"error": e.reason}, status=e.status)
     api_key = data.get("api_key")
     items = data.get("images")
     if not isinstance(api_key, str) or not api_key.strip():
@@ -221,6 +227,6 @@ async def route_upload_to_civitai(request):
         try:
             created = await asyncio.to_thread(_upload_post, api_key.strip(), version_id, group["images"], title, detail, publish)
             posts.append({"model": group["model"], "count": len(group["images"]), "result": created})
-        except (RuntimeError, requests.RequestException) as e:
+        except (RuntimeError, requests.RequestException, KeyError, ValueError, AttributeError) as e:
             errors.append(one_line(e))
     return web.json_response({"posts": posts, "errors": errors})

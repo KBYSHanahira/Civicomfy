@@ -22,6 +22,7 @@ let popup = null;
 let target = null;
 let results = [];
 let active = 0;
+let moved = false; // Enter inserts only after the user picked a row with the arrow keys
 let tokenStart = 0;
 
 // Katakana folds to hiragana so either script matches the aliases.
@@ -186,7 +187,7 @@ function render(ta, q) {
     if (!popup) {
         popup = document.createElement("div");
         popup.className = "cfy-ac";
-        popup.innerHTML = `<div class="cfy-ac-list"></div><div class="cfy-ac-foot"><span><kbd>↑</kbd><kbd>↓</kbd> select</span><span><kbd>Enter</kbd> insert</span><span><kbd>Esc</kbd> close</span><span class="cfy-ac-legend">${Object.entries(SOURCES).map(([id, s]) => `<b class="cfy-ac-src-${id}" title="${s.name}">${s.label}</b>`).join("")}</span></div>`;
+        popup.innerHTML = `<div class="cfy-ac-list"></div><div class="cfy-ac-foot"><span><kbd>↑</kbd><kbd>↓</kbd> select</span><span><kbd>Tab</kbd> insert</span><span><kbd>Esc</kbd> close</span><span class="cfy-ac-legend">${Object.entries(SOURCES).map(([id, s]) => `<b class="cfy-ac-src-${id}" title="${s.name}">${s.label}</b>`).join("")}</span></div>`;
         popup.addEventListener("mousedown", (e) => e.preventDefault()); // keep focus in the textarea
         popup.addEventListener("click", (e) => {
             const item = e.target.closest(".cfy-ac-item");
@@ -214,6 +215,7 @@ function render(ta, q) {
         return row;
     }));
     setActive(0);
+    moved = false;
 
     const pt = caretPoint(ta, tokenStart);
     const w = popup.offsetWidth;
@@ -259,9 +261,9 @@ export function initTagAutocomplete() {
     window.addEventListener("keydown", (e) => {
         if (!popup || e.target !== target || e.isComposing) return;
         if (e.ctrlKey || e.metaKey || e.altKey || e.shiftKey) return close(); // e.g. Ctrl+Enter queues the prompt
-        if (e.key === "ArrowDown") setActive(active + 1);
-        else if (e.key === "ArrowUp") setActive(active - 1);
-        else if (e.key === "Enter" || e.key === "Tab") insert(active);
+        if (e.key === "ArrowDown") { setActive(active + 1); moved = true; }
+        else if (e.key === "ArrowUp") { setActive(active - 1); moved = true; }
+        else if ((e.key === "Enter" && moved) || e.key === "Tab") insert(active);
         else if (e.key === "Escape") close();
         else {
             if (["ArrowLeft", "ArrowRight", "Home", "End", "PageUp", "PageDown"].includes(e.key)) close();

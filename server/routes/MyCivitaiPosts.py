@@ -42,7 +42,10 @@ def _load(api_key, cursor):
 @prompt_server.routes.post("/civitai/my_posts")
 async def route_my_posts(request):
     """Profile and public posts of the account that owns the API key. Drafts are not in Civitai's public API."""
-    data = await get_request_json(request)
+    try:
+        data = await get_request_json(request)
+    except web.HTTPBadRequest as e:
+        return web.json_response({"error": e.reason}, status=e.status)
     api_key = data.get("api_key")
     if not isinstance(api_key, str) or not api_key.strip():
         return web.json_response({"error": "A Civitai API key is required (Settings)."}, status=400)
@@ -51,18 +54,17 @@ async def route_my_posts(request):
         return web.json_response({"error": "Invalid cursor"}, status=400)
     try:
         return web.json_response(await asyncio.to_thread(_load, api_key.strip(), cursor))
-    except (RuntimeError, requests.RequestException) as e:
+    except (RuntimeError, requests.RequestException, KeyError, ValueError, AttributeError) as e:
         return web.json_response({"error": one_line(e)}, status=502)
 
 
 def _version_label(api, version_id):
     if version_id not in _version_names:
         result = api._request("GET", f"model-versions/{version_id}")
-        if isinstance(result, dict) and "error" not in result:
-            model = result.get("model") or {}
-            _version_names[version_id] = (model.get("name"), result.get("name"), model.get("type"))
-        else:
-            _version_names[version_id] = None
+        if not isinstance(result, dict) or "error" in result:
+            return None
+        model = result.get("model") or {}
+        _version_names[version_id] = (model.get("name"), result.get("name"), model.get("type"))
     return _version_names[version_id]
 
 
@@ -99,7 +101,10 @@ def _load_post(api_key, post_id):
 @prompt_server.routes.post("/civitai/post_images")
 async def route_post_images(request):
     """Every image of one public post with its generation details, so the viewer can show them in the app."""
-    data = await get_request_json(request)
+    try:
+        data = await get_request_json(request)
+    except web.HTTPBadRequest as e:
+        return web.json_response({"error": e.reason}, status=e.status)
     api_key = data.get("api_key")
     try:
         post_id = int(data.get("post_id"))
@@ -109,5 +114,5 @@ async def route_post_images(request):
         return web.json_response({"error": "A Civitai API key is required (Settings)."}, status=400)
     try:
         return web.json_response({"images": await asyncio.to_thread(_load_post, api_key.strip(), post_id)})
-    except (RuntimeError, requests.RequestException) as e:
+    except (RuntimeError, requests.RequestException, KeyError, ValueError, AttributeError) as e:
         return web.json_response({"error": one_line(e)}, status=502)

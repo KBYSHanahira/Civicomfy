@@ -375,10 +375,10 @@ export function loadBrowseSettings(ui) {
             ui.browseSortSelect.value = data.sort;
         }
         if (data.activeType && ui.browseTypeSelect) {
-            ui.browseActiveType = data.activeType;
             // browseTypeSelect options may not be populated yet; store for later
             ui._savedBrowseActiveType = data.activeType;
             if (ui.browseTypeSelect.querySelector(`option[value="${data.activeType}"]`)) {
+                ui.browseActiveType = data.activeType;
                 ui.browseTypeSelect.value = data.activeType;
             }
         }

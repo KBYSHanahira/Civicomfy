@@ -15,6 +15,7 @@ export async function refreshInstalledModelIds(ui) {
             });
         }
         ui._installedModelIds = ids;
+        ui._installedIdsStale = false;
     } catch (_) {
         ui._installedModelIds = ui._installedModelIds || new Set();
     }
@@ -54,9 +55,10 @@ export async function handleBrowseLoad(ui) {
     // Typing, paging and filter changes can overlap; only the newest request may render.
     const seq = ui._browseLoadSeq = (ui._browseLoadSeq || 0) + 1;
     try {
+        // The library scan walks every model folder: redo it only after a download or delete changed it.
         const [response] = await Promise.all([
             CivitaiDownloaderAPI.searchModels(params),
-            refreshInstalledModelIds(ui),
+            (!ui._installedModelIds || ui._installedIdsStale) && refreshInstalledModelIds(ui),
         ]);
         if (seq !== ui._browseLoadSeq) return;
         if (!response || !response.metadata || !Array.isArray(response.items)) {
