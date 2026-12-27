@@ -73,7 +73,7 @@ export function renderDownloadList(ui, items, container, emptyMessage) {
     ].filter(Boolean).join('');
 
     const statusModifier = {
-      downloading: 'active', starting: 'active', queued: 'queued',
+      downloading: 'active', starting: 'active', queued: 'queued', paused: 'queued', pausing: 'queued',
       completed: 'completed', failed: 'failed', cancelled: 'cancelled', cancelling: 'cancelled',
     }[status] || 'queued';
     const timeTooltip = durationTooltip || endedTooltip || startedTooltip || addedTooltip;
@@ -94,7 +94,7 @@ export function renderDownloadList(ui, items, container, emptyMessage) {
         ${errorMsg ? `<p class="error-message" ${errorTooltip}><i class="fas fa-exclamation-triangle"></i> ${esc(String(errorMsg).substring(0, 140))}${String(errorMsg).length > 140 ? '…' : ''}</p>` : ''}
     `;
 
-    if (status === 'downloading' || status === 'starting') {
+    if (status === 'downloading' || status === 'starting' || status === 'paused') {
       const speedText = speed > 0 ? ui.formatSpeed(speed) : '';
       const progressText = size > 0 ? `${ui.formatBytes(downloadedBytes)} of ${ui.formatBytes(size)}` : '';
       innerHTML += `
@@ -112,7 +112,13 @@ export function renderDownloadList(ui, items, container, emptyMessage) {
 
     innerHTML += `</div>`;
     innerHTML += `<div class="civitai-download-actions">`;
-    if (status === 'queued' || status === 'downloading' || status === 'starting') {
+    if (status === 'queued' || status === 'downloading') {
+      innerHTML += `<button class="civitai-button small civitai-pause-button" data-id="${esc(id)}" title="Pause Download" aria-label="Pause download"><i class="fas fa-pause"></i></button>`;
+    }
+    if (status === 'paused') {
+      innerHTML += `<button class="civitai-button small civitai-resume-button" data-id="${esc(id)}" title="Resume Download" aria-label="Resume download"><i class="fas fa-play"></i></button>`;
+    }
+    if (status === 'queued' || status === 'downloading' || status === 'starting' || status === 'paused') {
       innerHTML += `<button class="civitai-button danger small civitai-cancel-button" data-id="${esc(id)}" title="Cancel Download"><i class="fas fa-times"></i></button>`;
     }
     if (status === 'failed' || status === 'cancelled') {

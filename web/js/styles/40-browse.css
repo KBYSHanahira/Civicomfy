@@ -1492,3 +1492,19 @@
   font-size: 0.88em;
 }
 
+
+/* Explore tab and the library report */
+.cfy-image-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(160px, 1fr)); gap: 8px; margin-bottom: 12px; }
+.cfy-image-card { padding: 0; border: 1px solid var(--cfy-border); background: none; cursor: pointer; aspect-ratio: 3 / 4; overflow: hidden; }
+.cfy-image-card img, .cfy-image-card video { width: 100%; height: 100%; object-fit: cover; display: block; }
+.cfy-explore-list { list-style: none; margin: 8px 0; padding: 0; }
+.cfy-explore-list li { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 8px; padding: 6px 0; border-bottom: 1px solid var(--cfy-border); }
+.cfy-explore-list li > div:first-child { min-width: 0; overflow-wrap: anywhere; }
+.cfy-explore-list li > ul { width: 100%; padding-left: 16px; }
+.cfy-explore-list small { display: block; opacity: .7; }
+.cfy-explore-prompt { white-space: pre-wrap; overflow-wrap: anywhere; max-height: 160px; overflow: auto; }
+.cfy-file-input { position: absolute; width: 1px; height: 1px; opacity: 0; }
+label.civitai-button:focus-within { outline: 2px solid var(--cfy-accent); }
+[data-explore-view][hidden], #civitai-explore-more[hidden] { display: none; }
+.cfy-explore-bar { margin-bottom: 10px; }
+.cfy-explore-bar .civitai-input { flex: 1 1 220px; width: auto; }

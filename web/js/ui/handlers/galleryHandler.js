@@ -1,3 +1,4 @@
+import { api } from "../../../../../scripts/api.js";
 import { CivitaiDownloaderAPI } from "../../api/civitai.js";
 import { attachLightboxZoom } from "../../utils/dom.js";
 import { addToPost } from "./uploadHandler.js";
@@ -9,7 +10,7 @@ const POSTABLE = /\.(png|jpe?g|webp|gif)$/i;
 function _imageViewUrl(filename, subfolder) {
     const params = new URLSearchParams({ filename, type: 'output' });
     if (subfolder) params.set('subfolder', subfolder);
-    return `/view?${params.toString()}`;
+    return api.apiURL(`/view?${params.toString()}`);
 }
 
 // Server-side sizes the thumbnail endpoint will produce. Requests are snapped
@@ -37,7 +38,7 @@ function _thumbUrl(img, size) {
     const params = new URLSearchParams({ filename: img.filename, size: String(size) });
     if (img.subfolder) params.set('subfolder', img.subfolder);
     if (img.mtime) params.set('t', String(Math.floor(img.mtime)));
-    return `/civitai/output_thumb?${params.toString()}`;
+    return api.apiURL(`/civitai/output_thumb?${params.toString()}`);
 }
 
 function _formatBytes(bytes) {
@@ -957,7 +958,7 @@ export function downloadSelectedGallery(ui) {
         setTimeout(() => {
             const params = new URLSearchParams({ filename: img.filename, type: 'output' });
             if (img.subfolder) params.set('subfolder', img.subfolder);
-            _triggerDownload(`/view?${params.toString()}`, img.filename);
+            _triggerDownload(api.apiURL(`/view?${params.toString()}`), img.filename);
         }, i * 250);
     });
 

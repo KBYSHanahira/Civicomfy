@@ -46,6 +46,14 @@ export class CivitaiDownloaderAPI {
     }
   }
 
+  static async post(route, params) {
+    return await this._request(`/civitai/${route}`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(params),
+    });
+  }
+
   static async downloadModel(params) {
     return await this._request("/civitai/download", {
       method: "POST",

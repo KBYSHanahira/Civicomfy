@@ -33,5 +33,6 @@ from . import TagAutocomplete
 from . import UploadToCivitai
 from . import MyCivitaiPosts
 from . import ModelRequirements
+from . import Explore
 
 print("[Civicomfy] All server route modules loaded.")

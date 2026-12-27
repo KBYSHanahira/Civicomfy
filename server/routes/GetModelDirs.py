@@ -164,13 +164,13 @@ async def route_create_model_dir(request):
         data = await request.json()
         if not isinstance(data, dict):
             return web.json_response({"error": "Request body must be a JSON object"}, status=400)
-        model_type = (data.get("model_type") or "checkpoint").lower().strip()
-        new_dir = (data.get("new_dir") or "").strip()
+        model_type = str(data.get("model_type") or "checkpoint").lower().strip()
+        new_dir = str(data.get("new_dir") or "").strip()
         if not new_dir:
             return web.json_response({"error": "Missing 'new_dir'"}, status=400)
 
         # If client provided an explicit root, prefer it — but confine it to a known root
-        base_dir, err = _resolve_allowed_root(model_type, (data.get("root") or "").strip())
+        base_dir, err = _resolve_allowed_root(model_type, str(data.get("root") or "").strip())
         if err:
             return web.json_response({"error": err}, status=400)
 
@@ -204,7 +204,7 @@ async def route_create_model_type(request):
         data = await request.json()
         if not isinstance(data, dict):
             return web.json_response({"error": "Request body must be a JSON object"}, status=400)
-        name = (data.get("name") or "").strip()
+        name = str(data.get("name") or "").strip()
         if not name:
             return web.json_response({"error": "Missing 'name'"}, status=400)
 

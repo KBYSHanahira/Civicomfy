@@ -4,11 +4,12 @@ import { setupEventListeners } from "./handlers/eventListeners.js";
 import { handleDownloadSubmit, quickDownload, debounceFetchDownloadPreview } from "./handlers/downloadHandler.js";
 import { handleBrowseLoad } from "./handlers/browseHandler.js";
 import { handleSettingsSave, loadAndApplySettings, loadSettingsFromCookie, saveSettingsToCookie, applySettings, getDefaultSettings, saveBrowseSettings, loadBrowseSettings, saveMyModelsSettings, loadMyModelsSettings, loadDirectorySettings, saveDirectorySettings, loadThemePreference, saveThemePreference, saveGallerySettings, loadGallerySettings } from "./handlers/settingsHandler.js";
-import { startStatusUpdates, stopStatusUpdates, updateStatus, handleCancelDownload, handleRetryDownload, handleOpenPath, handleClearHistory } from "./handlers/statusHandler.js";
+import { startStatusUpdates, stopStatusUpdates, updateStatus, handleCancelDownload, handlePause, handleRetryDownload, handleOpenPath, handleClearHistory } from "./handlers/statusHandler.js";
 import { handleMyModelsLoad, renderMyModels, handleMyModelOpenOnCivit, handleMyModelViewDetail, handleMyModelDelete } from "./handlers/myModelsHandler.js";
 import { initUploadTab } from "./handlers/uploadHandler.js";
-import { initMyPostsTab, loadMyPosts } from "./handlers/myPostsHandler.js";
+import { initMyPostsTab, loadMyPosts, showRailProfile } from "./handlers/myPostsHandler.js";
 import { handleGalleryLoad, renderGalleryGrid, openGalleryLightbox, closeGalleryLightbox, lightboxPrev, lightboxNext, toggleGallerySelect, toggleLightboxSelect, updateGallerySelectionBar, deleteSelectedGallery, downloadSelectedGallery, postSelectedGallery, deleteGalleryImage, downloadCurrentLightboxImage, deleteCurrentLightboxImage } from "./handlers/galleryHandler.js";
+import { initExploreTab, checkLibrary } from "./handlers/exploreHandler.js";
 import { renderDownloadList } from "./statusRenderer.js";
 import { renderBrowseCards, showBrowseCardInfo } from "./searchRenderer.js";
 import { renderDownloadPreview } from "./previewRenderer.js";
@@ -657,6 +658,9 @@ export class CivitaiDownloaderUI {
         else if (tabId === 'gallery') {
             this.handleGalleryLoad();
         }
+        else if (tabId === 'explore') {
+            if (!this._explore) initExploreTab(this);
+        }
         else if (tabId === 'upload') {
             if (!this._post) initUploadTab(this);
         }
@@ -675,11 +679,16 @@ export class CivitaiDownloaderUI {
         }
     }
 
+    checkLibrary(button) {
+        return checkLibrary(this, button);
+    }
+
     // --- Modal Control ---
     openModal() {
         this.modal?.classList.add('open');
         document.body.style.setProperty('overflow', 'hidden', 'important');
         this.startStatusUpdates();
+        showRailProfile(this);
         if (this.activeTab === 'status') { this._statusNeedsRender = true; this.updateStatus(); }
     }
 
@@ -902,7 +911,7 @@ export class CivitaiDownloaderUI {
     loadSettingsFromCookie = () => loadSettingsFromCookie(this);
     saveSettingsToCookie = () => saveSettingsToCookie(this);
     applySettings = () => applySettings(this);
-    handleSettingsSave = () => handleSettingsSave(this);
+    handleSettingsSave = () => { handleSettingsSave(this); showRailProfile(this); };
     loadDirectorySettings = (force) => loadDirectorySettings(this, force);
     saveDirectorySettings = () => saveDirectorySettings(this);
     saveBrowseSettings = () => saveBrowseSettings(this);
@@ -919,6 +928,7 @@ export class CivitaiDownloaderUI {
     stopStatusUpdates = () => stopStatusUpdates(this);
     updateStatus = () => updateStatus(this);
     handleCancelDownload = (downloadId) => handleCancelDownload(this, downloadId);
+    handlePause = (downloadId, button, route) => handlePause(this, downloadId, button, route);
     handleRetryDownload = (downloadId, button) => handleRetryDownload(this, downloadId, button);
     handleOpenPath = (downloadId, button) => handleOpenPath(this, downloadId, button);
     handleClearHistory = () => handleClearHistory(this);

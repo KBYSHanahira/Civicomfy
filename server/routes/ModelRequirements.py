@@ -31,7 +31,7 @@ async def route_model_requirements(request):
         return web.json_response({"error": e.reason}, status=e.status)
     if data.get("model_type") != "Checkpoint":
         return web.json_response({"items": []})
-    api = HuggingFaceAPI((data.get("hf_token") or "").strip() or None)
+    api = HuggingFaceAPI(str(data.get("hf_token") or "").strip() or None)
 
     items = [{**item, "installed": _installed(item), "size": None} for item in REQUIREMENTS.get(data.get("base_model"), [])]
     missing = [item for item in items if not item["installed"]]

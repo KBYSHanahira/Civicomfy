@@ -1,4 +1,5 @@
 ﻿import { CivitaiDownloaderAPI } from "../../api/civitai.js";
+import { api } from "../../../../../scripts/api.js";
 import { app } from "../../../../../scripts/app.js";
 import { attachLightboxZoom, esc } from "../../utils/dom.js";
 import { sanitizeHtml } from "../../utils/sanitize.js";
@@ -9,7 +10,7 @@ const civitaiBase = () => `https://${getCivitaiDomain()}/models/`;
 
 /** Full-size preview sidecar — only worth fetching for the zoom lightbox. */
 function _modelPreviewUrl(model) {
-    return `/civitai/model_preview_image?rel_path=${encodeURIComponent(model.rel_path)}`;
+    return api.apiURL(`/civitai/model_preview_image?rel_path=${encodeURIComponent(model.rel_path)}`);
 }
 
 /**
@@ -23,7 +24,7 @@ function _modelPreviewUrl(model) {
 function _modelThumbUrl(model, size = 512) {
     const params = new URLSearchParams({ rel_path: model.rel_path, size: String(size) });
     if (model.preview_mtime) params.set('t', String(Math.floor(model.preview_mtime)));
-    return `/civitai/model_thumb?${params.toString()}`;
+    return api.apiURL(`/civitai/model_thumb?${params.toString()}`);
 }
 
 /**

@@ -10,13 +10,14 @@
 export const PAGE_META = {
   download:  { code: '01', title: 'Download',    sub: 'Paste a Civitai or HuggingFace link and pick where it lands' },
   browse:    { code: '02', title: 'Browse',      sub: 'Search the Civitai catalogue and queue models directly' },
-  mymodels:  { code: '03', title: 'My Models',   sub: 'Everything installed in your ComfyUI models folder' },
-  gallery:   { code: '04', title: 'Gallery',     sub: 'Images generated in your ComfyUI output folder' },
-  upload:    { code: '05', title: 'Post',        sub: 'Pick generated images and post them to Civitai, linked to the model that made them' },
-  myposts:   { code: '06', title: 'My Posts',   sub: 'Your Civitai profile and the posts you have published' },
-  status:    { code: '07', title: 'Downloads',   sub: 'Active transfers, queue and history' },
-  settings:  { code: '08', title: 'Settings',    sub: 'API keys, interface preferences and model maintenance' },
-  directory: { code: '09', title: 'Directories', sub: 'Per-model-type save folders' },
+  explore:   { code: '03', title: 'Explore',     sub: 'Civitai images, Hugging Face search and workflows' },
+  mymodels:  { code: '04', title: 'My Models',   sub: 'Everything installed in your ComfyUI models folder' },
+  gallery:   { code: '05', title: 'Gallery',     sub: 'Images generated in your ComfyUI output folder' },
+  upload:    { code: '06', title: 'Post',        sub: 'Pick generated images and post them to Civitai, linked to the model that made them' },
+  myposts:   { code: '07', title: 'My Posts',   sub: 'Your Civitai profile and the posts you have published' },
+  status:    { code: '08', title: 'Downloads',   sub: 'Active transfers, queue and history' },
+  settings:  { code: '09', title: 'Settings',    sub: 'API keys, interface preferences and model maintenance' },
+  directory: { code: '10', title: 'Directories', sub: 'Per-model-type save folders' },
 };
 
 const navTab = (tab, icon, label, title, extra = '') => `
@@ -54,7 +55,7 @@ export function modalTemplate(settings = {}) {
       <aside class="civitai-rail">
         <nav class="civitai-downloader-tabs" aria-label="Sections">
           <div class="civitai-nav-group">
-            <div class="civitai-nav-group-label">Acquire</div>${navTab('download', 'fa-download', 'Download', 'Download')}${navTab('browse', 'fa-compass', 'Browse', 'Browse Civitai')}
+            <div class="civitai-nav-group-label">Acquire</div>${navTab('download', 'fa-download', 'Download', 'Download')}${navTab('browse', 'fa-compass', 'Browse', 'Browse Civitai')}${navTab('explore', 'fa-search', 'Explore', 'Images, Hugging Face and workflows')}
           </div>
           <div class="civitai-nav-group">
             <div class="civitai-nav-group-label">Archive</div>${navTab('mymodels', 'fa-layer-group', 'My Models', 'My Models')}${navTab('gallery', 'fa-images', 'Gallery', 'Gallery')}
@@ -71,6 +72,7 @@ export function modalTemplate(settings = {}) {
           </div>
         </nav>
         <div class="civitai-rail-footer">
+          <button type="button" class="civitai-rail-action" id="civitai-rail-profile" aria-live="polite"></button>
           <button type="button" class="civitai-rail-action" id="civitai-theme-toggle" title="Switch between the dark and light theme">
             <i class="fas fa-adjust"></i><span>Light theme</span>
           </button>
@@ -166,7 +168,7 @@ export function modalTemplate(settings = {}) {
               <div class="civitai-toolbar-spacer"></div>
               <div class="civitai-card-size-control" title="Card size">
                 <i class="fas fa-th"></i>
-                <input type="range" id="civitai-browse-card-size" min="120" max="280" step="10" value="158">
+                <input type="range" id="civitai-browse-card-size" aria-label="Card size" min="120" max="280" step="10" value="158">
               </div>
               <button id="civitai-browse-refresh" class="civitai-button icon-only" title="Refresh results"><i class="fas fa-sync-alt"></i></button>
             </div>
@@ -191,7 +193,7 @@ export function modalTemplate(settings = {}) {
                 </div>
               </div>
               <span class="civitai-toolbar-label">Sort</span>
-              <select id="civitai-browse-sort" class="civitai-select civitai-toolbar-select civitai-toolbar-select--wide">
+              <select id="civitai-browse-sort" aria-label="Sort" class="civitai-select civitai-toolbar-select civitai-toolbar-select--wide">
                 <option value="Most Downloaded">Most Downloaded</option>
                 <option value="Highest Rated">Highest Rated</option>
                 <option value="Most Liked">Most Liked</option>
@@ -215,6 +217,43 @@ export function modalTemplate(settings = {}) {
           <div id="civitai-browse-results" class="civitai-browse-cards"></div>
           <div id="civitai-browse-pagination" class="civitai-browse-pagination"></div>
         </div>
+        <div id="civitai-tab-explore" class="civitai-downloader-tab-content">
+          <div class="civitai-toolbar-row cfy-explore-bar">
+            <button type="button" class="civitai-button primary" data-action="view" data-view="images" aria-pressed="true">Civitai images</button>
+            <button type="button" class="civitai-button" data-action="view" data-view="hf" aria-pressed="false">Hugging Face</button>
+            <button type="button" class="civitai-button" data-action="view" data-view="workflows" aria-pressed="false">Workflows</button>
+          </div>
+          <div data-explore-view="images">
+            <div class="civitai-toolbar-row cfy-explore-bar">
+              <select id="civitai-explore-sort" class="civitai-select civitai-toolbar-select" aria-label="Sort images">
+                <option>Most Reactions</option><option>Most Comments</option><option>Newest</option>
+              </select>
+              <select id="civitai-explore-period" class="civitai-select civitai-toolbar-select" aria-label="Period">
+                <option value="Day">Today</option><option value="Week" selected>This week</option><option value="Month">This month</option><option value="Year">This year</option><option value="AllTime">All time</option>
+              </select>
+              <button type="button" class="civitai-button icon-only" data-action="refresh" title="Refresh images"><i class="fas fa-sync-alt"></i></button>
+            </div>
+            <div id="civitai-explore-detail"></div>
+            <div id="civitai-explore-images" class="cfy-image-grid"></div>
+            <button type="button" id="civitai-explore-more" class="civitai-button" data-action="more" hidden>Load more</button>
+          </div>
+          <div data-explore-view="hf" hidden>
+            <form id="civitai-explore-hf-form" class="civitai-toolbar-row cfy-explore-bar">
+              <input type="search" id="civitai-explore-hf-query" class="civitai-input" placeholder="Search Hugging Face models..." aria-label="Search Hugging Face">
+              <button type="submit" class="civitai-button primary">Search</button>
+            </form>
+            <div id="civitai-explore-hf-results"></div>
+          </div>
+          <div data-explore-view="workflows" hidden>
+            <form class="civitai-toolbar-row cfy-explore-bar">
+              <input type="text" id="civitai-explore-wf-url" class="civitai-input" placeholder="Civitai workflow link or Hugging Face .json link" aria-label="Workflow link" required>
+              <button type="submit" class="civitai-button primary">Load</button>
+              <label class="civitai-button">From file<input type="file" id="civitai-explore-wf-file" class="cfy-file-input" accept=".json"></label>
+              <button type="button" class="civitai-button" data-action="canvas">Check current canvas</button>
+            </form>
+            <div id="civitai-explore-wf-results"></div>
+          </div>
+        </div>
         <div id="civitai-tab-mymodels" class="civitai-downloader-tab-content">
           <div class="civitai-mymodels-header civitai-toolbar">
             <div class="civitai-mymodels-controls-row civitai-toolbar-row">
@@ -223,9 +262,10 @@ export function modalTemplate(settings = {}) {
               <div class="civitai-toolbar-spacer"></div>
               <div class="civitai-card-size-control" title="Card size">
                 <i class="fas fa-th"></i>
-                <input type="range" id="civitai-mymodels-card-size" min="100" max="260" step="10" value="148">
+                <input type="range" id="civitai-mymodels-card-size" aria-label="Card size" min="100" max="260" step="10" value="148">
               </div>
               <button id="civitai-mymodels-refresh" class="civitai-button" title="Reload the list from disk"><i class="fas fa-sync-alt"></i> Refresh</button>
+              <button id="civitai-mymodels-check" class="civitai-button" title="Find updates and missing companion files"><i class="fas fa-stethoscope"></i> Check updates</button>
             </div>
             <div class="civitai-mymodels-controls-row civitai-toolbar-row civitai-toolbar-row--filters">
               <span class="civitai-toolbar-label">Filter</span>
@@ -263,6 +303,7 @@ export function modalTemplate(settings = {}) {
               </select>
             </div>
           </div>
+          <div id="civitai-library-report"></div>
           <div id="civitai-mymodels-list" class="civitai-mymodels-list">
             <p class="civitai-empty-state"><i class="fas fa-layer-group"></i> Click <strong>Refresh</strong> to load your local models.</p>
           </div>
@@ -278,7 +319,7 @@ export function modalTemplate(settings = {}) {
               <div class="civitai-toolbar-spacer"></div>
               <div class="civitai-card-size-control" title="Thumbnail size">
                 <i class="fas fa-th"></i>
-                <input type="range" id="civitai-gallery-card-size" min="100" max="300" step="10" value="148">
+                <input type="range" id="civitai-gallery-card-size" aria-label="Thumbnail size" min="100" max="300" step="10" value="148">
               </div>
               <button id="civitai-gallery-refresh" class="civitai-button icon-only" title="Refresh gallery"><i class="fas fa-sync-alt"></i></button>
             </div>

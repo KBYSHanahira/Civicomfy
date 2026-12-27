@@ -148,6 +148,7 @@
   .civitai-browse-controls .civitai-toolbar-select,
   .civitai-gallery-controls .civitai-toolbar-select { flex: 1 1 0; min-width: 0; }
   .civitai-card-size-control input[type=range] { width: 100%; min-width: 0; }
+  .civitai-card-size-control { min-width: 110px; }
   /* My Models has no select beside the slider: the search field takes its own
      line so the slider and Refresh share the next one. */
   #civitai-mymodels-search { flex: 1 1 100%; }

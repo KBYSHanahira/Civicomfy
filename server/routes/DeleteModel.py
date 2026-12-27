@@ -21,7 +21,7 @@ async def route_delete_model(request):
         data = await request.json()
         if not isinstance(data, dict):
             return web.json_response({"error": "Request body must be a JSON object"}, status=400)
-        rel_path = (data.get("rel_path") or "").strip()
+        rel_path = str(data.get("rel_path") or "").strip()
 
         if not rel_path:
             return web.json_response({"error": "Missing 'rel_path'"}, status=400)
@@ -91,7 +91,7 @@ async def route_open_model_folder(request):
         data = await request.json()
         if not isinstance(data, dict):
             return web.json_response({"error": "Request body must be a JSON object"}, status=400)
-        rel_path = (data.get("rel_path") or "").strip()
+        rel_path = str(data.get("rel_path") or "").strip()
 
         if not rel_path:
             return web.json_response({"error": "Missing 'rel_path'"}, status=400)

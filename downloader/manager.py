@@ -147,6 +147,10 @@ class DownloadManager:
             for i, item in enumerate(self.queue):
                 if item["id"] == download_id:
                     cancelled_info = self.queue.pop(i)
+                    try:  # a paused download leaves its incomplete file behind
+                        os.remove(f"{cancelled_info['output_path']}.{download_id}.part")
+                    except OSError:
+                        pass
                     cancelled_info["status"] = "cancelled"
                     cancelled_info["end_time"] = datetime.datetime.now(datetime.timezone.utc).isoformat()
                     cancelled_info["error"] = "Cancelled from queue"
@@ -190,7 +194,7 @@ class DownloadManager:
         if downloader_to_cancel:
             try:
                 # Check if already cancelled (to avoid duplicate logs/actions) - This check is thread-safe
-                if not downloader_to_cancel.is_cancelled:
+                if not downloader_to_cancel.cancelled_by_user:
                     print(f"[Manager] Calling downloader.cancel() for {download_id}")
                     downloader_to_cancel.cancel() # This can now call _update_download_status safely
                     print(f"[Manager] Signalled downloader.cancel() for {download_id}")
@@ -214,6 +218,28 @@ class DownloadManager:
         # It was found in active but was already terminal or couldn't be signalled
         # Return value determined above
         return False # Should have returned True earlier if successful
+
+    def pause_download(self, download_id: str) -> bool:
+        """Holds a queued download, or stops a running one keeping what it has."""
+        with self.lock:
+            queued = next((i for i in self.queue if i["id"] == download_id), None)
+            if queued:
+                queued["status"] = "paused"
+                return True
+            active = self.active_downloads.get(download_id, {})
+            downloader = active.get("downloader_instance") if active.get("status") == "downloading" else None
+        if not downloader:
+            return False
+        downloader.pause()  # outside the lock: it reports its status through us
+        return True
+
+    def resume_download(self, download_id: str) -> bool:
+        with self.lock:
+            item = next((i for i in self.queue if i["id"] == download_id and i["status"] == "paused"), None)
+            if item:
+                item["status"] = "queued"
+                item["end_time"] = None
+            return item is not None
 
     # --- get_status remains the same (still strips data for UI) ---
     def get_status(self) -> Dict[str, List[Dict[str, Any]]]:
@@ -416,6 +442,11 @@ class DownloadManager:
                     dl_id for dl_id, info in self.active_downloads.items()
                     if info.get("status") in ["completed", "failed", "cancelled"] # Use .get() for safety
                 ]
+                for dl_id in [i for i, info in self.active_downloads.items() if info.get("status") == "paused"]:
+                    paused_info = self.active_downloads.pop(dl_id)
+                    paused_info.pop("downloader_instance", None)
+                    self.queue.insert(0, paused_info)
+                    processed_something = True
                 for dl_id in finished_ids:
                     # Check if still in active_downloads before popping (might have been removed by another thread edge case?)
                     if dl_id in self.active_downloads:
@@ -427,8 +458,11 @@ class DownloadManager:
                          print(f"[Manager] Warning: Item {dl_id} intended for history was already removed from active list.")
 
                 # 2. Start new downloads if slots available and queue has items
-                while len(self.active_downloads) < self.max_concurrent and self.queue:
-                    download_info = self.queue.pop(0)
+                while len(self.active_downloads) < self.max_concurrent:
+                    download_info = next((i for i in self.queue if i["status"] != "paused"), None)
+                    if not download_info:
+                        break
+                    self.queue.remove(download_info)
                     download_id = download_info["id"]
 
                      # Double check if cancelled just before starting
@@ -481,9 +515,9 @@ class DownloadManager:
                 item = self.active_downloads[download_id]
                 updated = False # Track if any field was actually updated
                 # Only update if value is provided
-                if item.get("status") in ("completed", "failed", "cancelled"):
+                if item.get("status") in ("completed", "failed", "cancelled", "paused"):
                     status = None  # a late progress update must not revive a finished download
-                elif item.get("status") == "cancelling" and status not in ("completed", "failed", "cancelled"):
+                elif item.get("status") in ("cancelling", "pausing") and status not in ("completed", "failed", "cancelled", "paused"):
                     status = None  # nor turn a cancel back into "downloading"
                 if status is not None and item.get("status") != status:
                     item["status"] = status
@@ -717,6 +751,10 @@ class DownloadManager:
                     self._download_and_save_preview(download_info)
                 except Exception as meta_err:
                      print(f"[Downloader Wrapper {download_id}] Error during post-download metadata/preview saving: {meta_err}")
+
+            elif downloader.paused:
+                final_status = "paused"
+                error_msg = None
 
             elif downloader.cancelled_by_user:
                 final_status = "cancelled"

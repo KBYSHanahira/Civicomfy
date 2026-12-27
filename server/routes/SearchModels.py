@@ -21,7 +21,7 @@ async def route_search_models(request):
     try:
         data = await get_request_json(request)
 
-        query = (data.get("query") or "").strip()
+        query = str(data.get("query") or "").strip()
         search_mode = data.get("search_mode", "all")  # "all", "name", or "username"
         model_type_keys = data.get("model_types", []) # e.g., ["lora", "checkpoint"] (frontend internal keys)
         base_model_filters = data.get("base_models", []) # e.g., ["SD 1.5", "Pony"]

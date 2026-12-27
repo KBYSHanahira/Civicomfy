@@ -31,14 +31,14 @@ async def route_download_model(request):
 
         model_url_or_id = data.get("model_url_or_id")
         # 'model_type' defines the target directory category (e.g., 'lora', 'checkpoint')
-        model_type_value = data.get("model_type", "checkpoint")  # Use as-is; may be a literal folder name
+        model_type_value = str(data.get("model_type") or "checkpoint")  # Use as-is; may be a literal folder name
         req_version_id = data.get("model_version_id") # Optional explicit version ID
-        explicit_save_root = (data.get("save_root") or "").strip()
-        custom_filename_input = (data.get("custom_filename") or "").strip()
-        selected_subdir = (data.get("subdir") or "").strip()
+        explicit_save_root = str(data.get("save_root") or "").strip()
+        custom_filename_input = str(data.get("custom_filename") or "").strip()
+        selected_subdir = str(data.get("subdir") or "").strip()
         # Optional file selection overrides
         req_file_id = data.get("file_id")
-        req_file_name_contains = (data.get("file_name_contains") or "").strip()
+        req_file_name_contains = str(data.get("file_name_contains") or "").strip()
         num_connections = int_field(data, "num_connections", 1, 1, 16)
         force_redownload = bool(data.get("force_redownload", False))
         deep_subfolder_check = bool(data.get("deep_subfolder_check", False))

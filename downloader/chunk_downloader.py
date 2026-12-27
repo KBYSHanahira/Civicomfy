@@ -93,6 +93,7 @@ class ChunkDownloader:
         # True only when the *user* asked to stop; internal aborts (network
         # failures, bad ranges) also set cancel_event but must stay 'failed'.
         self.cancelled_by_user = False
+        self.paused = False
         self.part_files = []
         
         # Performance tracking
@@ -118,7 +119,8 @@ class ChunkDownloader:
 
     def cancel(self):
         """Signal the download to cancel (user-initiated)."""
-        if not self.is_cancelled:
+        if not self.is_cancelled or self.paused:
+            self.paused = False
             print(f"[Downloader {self.download_id or 'N/A'}] Cancellation requested by user.")
             self.cancelled_by_user = True
             self.cancel_event.set()
@@ -126,6 +128,14 @@ class ChunkDownloader:
             # Not terminal yet: the slot is freed only when download() has stopped its threads and cleaned up.
             if self.manager and self.download_id:
                 self.manager._update_download_status(self.download_id, status="cancelling", error=self.error)
+
+    def pause(self):
+        """Stop the threads but keep the incomplete file, so the same download can continue it."""
+        if not self.is_cancelled:
+            self.paused = True
+            self.cancel_event.set()
+            if self.manager and self.download_id:
+                self.manager._update_download_status(self.download_id, status="pausing")
 
     def abort(self, reason: str):
         """Stop all worker threads because of a failure, preserving the cause.
@@ -447,12 +457,16 @@ class ChunkDownloader:
         for current_try in range(retries):
             if self.is_cancelled:
                 return False
-            # Every attempt rewrites write_path from byte 0.
-            self._rewind_progress(self.downloaded)
+            # write_path is named after this download, so bytes already in it are ours to continue from.
+            offset = self.write_path.stat().st_size if self.write_path.exists() else 0
+            with self.lock:
+                self.downloaded = self._last_downloaded_bytes = offset
+            if offset and self._size_exact and offset == self.total_size:
+                return True
             request_url = self.url
             response = None
             try:
-                request_headers = self._get_request_headers(request_url)
+                request_headers = self._get_request_headers(request_url, add_range=f'bytes={offset}-' if offset else None)
                 response = requests.get(request_url, stream=True, timeout=self.DOWNLOAD_TIMEOUT,
                                         allow_redirects=True, headers=request_headers)
                 response.raise_for_status()
@@ -461,7 +475,17 @@ class ChunkDownloader:
                     print(f"[Downloader {self.download_id}] URL redirected during GET to: {response.url}")
                     self.url = response.url
 
+                # A 200 (or a range starting elsewhere) is the whole file again: start over.
+                resumed = response.status_code == 206 and response.headers.get('Content-Range', '').startswith(f'bytes {offset}-')
+                if offset and not resumed:
+                    if response.status_code == 206:
+                        raise ValueError("The server answered with the wrong byte range.")
+                    with self.lock:
+                        self.downloaded = self._last_downloaded_bytes = offset = 0
+
                 get_size = int(response.headers.get('Content-Length') or 0)
+                if get_size > 0:
+                    get_size += offset
                 if get_size > 0 and not response.headers.get('Content-Encoding'):
                     self._size_exact = True
                     if get_size != self.total_size:
@@ -470,7 +494,7 @@ class ChunkDownloader:
                 elif self.total_size <= 0:
                     print(f"[Downloader {self.download_id}] Warning: File size unknown. Progress may be inaccurate.")
 
-                with open(self.write_path, 'wb') as f:
+                with open(self.write_path, 'ab' if offset else 'wb') as f:
                     for chunk in response.iter_content(self.chunk_size):
                         if self.is_cancelled:
                             print(f"[Downloader {self.download_id}] Fallback download cancelled.")
@@ -528,7 +552,7 @@ class ChunkDownloader:
         # Clean up any existing temp directory
         if self.temp_dir.exists():
             print(f"[Downloader {self.download_id}] Warning: Removing leftover temp directory: {self.temp_dir}")
-            self._cleanup_temp()
+            self._cleanup_temp(keep_part=True)
 
         # Check range support and get final URL
         final_url, supports_ranges = self._get_range_support_and_url()
@@ -599,10 +623,12 @@ class ChunkDownloader:
 
         finally:
             # Cleanup and final status update
-            self._cleanup_temp(keep_part=keep_part)
+            self._cleanup_temp(keep_part=keep_part or (self.paused and not success))
+            if self.paused:
+                self.error = None
 
             if self.manager and self.download_id:
-                final_status = "completed" if success else ("cancelled" if self.cancelled_by_user else "failed")
+                final_status = "completed" if success else "paused" if self.paused else ("cancelled" if self.cancelled_by_user else "failed")
                 final_progress = 100.0 if success else ((self.downloaded / self.total_size * 100) if self.total_size > 0 else 0)
                 
                 self.manager._update_download_status(

@@ -173,3 +173,14 @@ export async function handleClearHistory(ui) {
         }
     }
 }
+
+export async function handlePause(ui, downloadId, button, route) {
+    button.disabled = true;
+    try {
+        await CivitaiDownloaderAPI.post(route, { download_id: downloadId });
+    } catch (error) {
+        ui.showToast(error.details || error.message, 'error');
+        button.disabled = false;
+    }
+    ui.updateStatus();
+}

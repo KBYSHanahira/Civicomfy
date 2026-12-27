@@ -894,3 +894,6 @@
 @media (prefers-reduced-motion: reduce) {
   .cfy-ac { animation: none; }
 }
+
+.cfy-rail-avatar { width: 22px; height: 22px; flex: none; border-radius: 50%; object-fit: cover; }
+#civitai-rail-profile > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }

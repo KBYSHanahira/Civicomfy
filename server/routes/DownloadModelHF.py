@@ -24,15 +24,15 @@ async def route_download_model_hf(request):
     try:
         data = await get_request_json(request)
 
-        hf_url = (data.get("hf_url") or "").strip()
-        model_type_value = data.get("model_type", "checkpoint")
-        explicit_save_root = (data.get("save_root") or "").strip()
-        custom_filename_input = (data.get("custom_filename") or "").strip()
-        selected_subdir = (data.get("subdir") or "").strip()
+        hf_url = str(data.get("hf_url") or "").strip()
+        model_type_value = str(data.get("model_type") or "checkpoint")
+        explicit_save_root = str(data.get("save_root") or "").strip()
+        custom_filename_input = str(data.get("custom_filename") or "").strip()
+        selected_subdir = str(data.get("subdir") or "").strip()
         num_connections = int_field(data, "num_connections", 1, 1, 16)
         force_redownload = bool(data.get("force_redownload", False))
         deep_subfolder_check = bool(data.get("deep_subfolder_check", False))
-        hf_token = (data.get("hf_token") or "").strip()
+        hf_token = str(data.get("hf_token") or "").strip()
 
         if not hf_url:
             raise web.HTTPBadRequest(reason="Missing 'hf_url'")
@@ -230,8 +230,8 @@ async def route_get_model_details_hf(request):
     try:
         data = await get_request_json(request)
 
-        hf_url = (data.get("hf_url") or "").strip()
-        hf_token = (data.get("hf_token") or "").strip()
+        hf_url = str(data.get("hf_url") or "").strip()
+        hf_token = str(data.get("hf_token") or "").strip()
 
         if not hf_url:
             raise web.HTTPBadRequest(reason="Missing 'hf_url'")

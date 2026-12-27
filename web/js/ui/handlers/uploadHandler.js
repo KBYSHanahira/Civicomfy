@@ -1,3 +1,4 @@
+import { api } from "../../../../../scripts/api.js";
 import { CivitaiDownloaderAPI } from "../../api/civitai.js";
 import { el, infoPanels } from "../infoPanels.js";
 
@@ -9,7 +10,7 @@ function _thumbUrl(img, size = 256) {
     const params = new URLSearchParams({ filename: img.filename, size: String(size) });
     if (img.subfolder) params.set('subfolder', img.subfolder);
     if (img.mtime) params.set('t', String(Math.floor(img.mtime)));
-    return `/civitai/output_thumb?${params.toString()}`;
+    return api.apiURL(`/civitai/output_thumb?${params.toString()}`);
 }
 
 function _q(ui, id) {

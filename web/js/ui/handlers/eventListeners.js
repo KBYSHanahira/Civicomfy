@@ -162,6 +162,8 @@ export function setupEventListeners(ui) {
         const downloadId = button.dataset.id;
         if (downloadId) {
             if (button.classList.contains('civitai-cancel-button')) ui.handleCancelDownload(downloadId);
+            else if (button.classList.contains('civitai-pause-button')) ui.handlePause(downloadId, button, 'pause');
+            else if (button.classList.contains('civitai-resume-button')) ui.handlePause(downloadId, button, 'resume');
             else if (button.classList.contains('civitai-retry-button')) ui.handleRetryDownload(downloadId, button);
             else if (button.classList.contains('civitai-openpath-button')) ui.handleOpenPath(downloadId, button);
         } else if (button.id === 'civitai-clear-history-button') {
@@ -414,6 +416,8 @@ export function setupEventListeners(ui) {
             ui.renderMyModels();
         });
     }
+
+    ui.modal.querySelector('#civitai-mymodels-check').addEventListener('click', (event) => ui.checkLibrary(event.currentTarget));
 
     if (ui.myModelsRefreshButton) {
         ui.myModelsRefreshButton.addEventListener('click', () => {

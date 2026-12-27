@@ -199,3 +199,48 @@ function _renderViewer(ui, post, images, index, error) {
     body.append(left, details);
     viewer.replaceChildren(bar, body);
 }
+
+/** The signed-in Civitai account at the foot of the rail. Asks again only when the API key changes. */
+export async function showRailProfile(ui) {
+    const button = ui.modal.querySelector('#civitai-rail-profile');
+    const apiKey = ui.settings?.apiKey || '';
+    if (!button || ui._railProfileKey === apiKey) return;
+    ui._railProfileKey = apiKey;
+
+    const show = (avatar, text, title, tab) => {
+        const label = document.createElement('span');
+        label.textContent = text;
+        button.replaceChildren(avatar, label);
+        button.title = title;
+        button.setAttribute('aria-label', `${text}. ${title}`);
+        button.onclick = () => ui.switchTab(tab);
+    };
+    const icon = (name) => {
+        const i = document.createElement('i');
+        i.className = `fas ${name}`;
+        return i;
+    };
+
+    if (!apiKey) {
+        show(icon('fa-user-slash'), 'No API key', 'Not signed in to Civitai. Add your API key in Settings.', 'settings');
+        return;
+    }
+    show(icon('fa-spinner fa-spin'), 'Signing in…', 'Loading your Civitai profile', 'settings');
+    try {
+        const { profile } = await CivitaiDownloaderAPI.getMyCivitaiPosts(apiKey);
+        if (ui._railProfileKey !== apiKey) return;
+        let avatar = icon('fa-user-circle');
+        if (profile.avatar) {
+            avatar = document.createElement('img');
+            avatar.className = 'cfy-rail-avatar';
+            avatar.alt = '';
+            avatar.referrerPolicy = 'no-referrer';
+            avatar.src = profile.avatar;
+        }
+        show(avatar, profile.username, 'Signed in to Civitai. Open My Posts.', 'myposts');
+    } catch (error) {
+        if (ui._railProfileKey !== apiKey) return;
+        show(icon('fa-user-slash'), 'Not signed in', `Civitai did not accept the request: ${error.details || error.message}`, 'settings');
+        ui._railProfileKey = undefined; // try again the next time the window opens
+    }
+}
