@@ -188,9 +188,7 @@ export function renderBrowseCards(ui, items) {
         const stats = hit.metrics || {};
 
         const thumbnailUrl = hit.thumbnailUrl || placeholder;
-        const firstImage = Array.isArray(hit.images) && hit.images.length > 0 ? hit.images[0] : null;
-        const thumbnailType = firstImage?.type;
-        const nsfwLevel = Number(firstImage?.nsfwLevel ?? hit.nsfwLevel ?? 0);
+        const nsfwLevel = Number(hit.thumbnailNsfwLevel ?? 0);
         const blurMinLevel = Number(ui.settings?.nsfwBlurMinLevel ?? 4);
         const shouldBlur = ui.settings?.hideMatureInSearch === true && nsfwLevel >= blurMinLevel;
 
@@ -219,21 +217,11 @@ export function renderBrowseCards(ui, items) {
         preview.className = 'civitai-browse-card-preview' + (shouldBlur ? ' blurred' : '');
         preview.dataset.nsfwLevel = nsfwLevel;
 
-        let thumbEl;
-        if (thumbnailUrl && thumbnailType === 'video') {
-            thumbEl = document.createElement('video');
-            thumbEl.src = thumbnailUrl;
-            thumbEl.autoplay = true;
-            thumbEl.loop = true;
-            thumbEl.muted = true;
-            thumbEl.setAttribute('playsinline', '');
-        } else {
-            thumbEl = document.createElement('img');
-            thumbEl.src = thumbnailUrl || placeholder;
-            thumbEl.alt = modelName;
-            thumbEl.loading = 'lazy';
-            thumbEl.setAttribute('onerror', onErrorScript);
-        }
+        const thumbEl = document.createElement('img');
+        thumbEl.src = thumbnailUrl;
+        thumbEl.alt = modelName;
+        thumbEl.loading = 'lazy';
+        thumbEl.setAttribute('onerror', onErrorScript);
         preview.appendChild(thumbEl);
 
         if (shouldBlur) {
@@ -723,7 +711,7 @@ function _renderBrowseInfoModal(ui, hit) {
         if (updatedAt && updatedAt !== publishedAt) kv('Updated', updatedAt);
         const nsfwLvl = hit.nsfwLevel ?? hit.nsfw;
         if (nsfwLvl != null) {
-            const n = Number(nsfwLvl);
+            const n = Math.max(0, ...[].concat(nsfwLvl).map(Number)); // a list of every rating its images have
             const label = n <= 1 ? '🟢 Safe (PG)' : n <= 2 ? '🟡 Mild (PG-13)' : n <= 4 ? '🟠 Mature (R)' : n <= 8 ? '🔴 Adult (X)' : '⛔ Explicit';
             kv('Content', label);
         }

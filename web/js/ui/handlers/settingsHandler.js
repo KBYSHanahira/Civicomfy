@@ -220,6 +220,7 @@ export function handleSettingsSave(ui) {
         return;
     }
 
+    const wasUnlocked = isContentUnlocked(ui.settings);
     ui.settings.apiKey = apiKey;
     ui.settings.hfToken = hfToken;
     ui.settings.numConnections = numConnections;
@@ -240,6 +241,11 @@ export function handleSettingsSave(ui) {
         ui.loadAndPopulateSubdirs(defaultModelType);
     }
     ui.applySettings();
+    // The two modes list different models, so results on screen are out of date.
+    if (ui.browseLoaded && isContentUnlocked(ui.settings) !== wasUnlocked) {
+        ui.browsePagination.currentPage = 1;
+        ui.handleBrowseLoad();
+    }
 }
 
 // --- Directory Settings (server-persisted per-model-type save folders) ---

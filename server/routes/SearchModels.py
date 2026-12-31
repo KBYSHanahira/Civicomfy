@@ -62,18 +62,31 @@ async def route_search_models(request):
         # --- Call the New API Method ---
         print(f"[Server Search] Meili: query='{query if query else '<none>'}', mode='{search_mode}', types={api_types_filter or 'Any'}, baseModels={valid_base_models or 'Any'}, sort={sort}, nsfw={nsfw}, limit={limit}, page={page}")
 
-        # Call the new search method
-        meili_results = await asyncio.to_thread(
-             api.search_models_meili,
-             query=query or None, # Meili handles empty query if filters exist
-             types=api_types_filter or None,
-             base_models=valid_base_models or None,
-             sort=sort, # Pass the frontend value, mapping happens inside search_models_meili
-             limit=limit,
-             page=page,
-             nsfw=nsfw,
-             search_mode=search_mode
-        )
+        if nsfw is True:
+             # No key: an expired one would fail a search that needs none.
+             meili_results = await asyncio.to_thread(
+                  CivitaiAPI().search_models_all_ratings,
+                  query=query,
+                  types=api_types_filter,
+                  base_models=valid_base_models,
+                  sort=sort,
+                  limit=limit,
+                  cursor=str(data.get("cursor") or ""),
+                  search_mode=search_mode
+             )
+        else:
+             # Call the new search method
+             meili_results = await asyncio.to_thread(
+                  api.search_models_meili,
+                  query=query or None, # Meili handles empty query if filters exist
+                  types=api_types_filter or None,
+                  base_models=valid_base_models or None,
+                  sort=sort, # Pass the frontend value, mapping happens inside search_models_meili
+                  limit=limit,
+                  page=page,
+                  nsfw=nsfw,
+                  search_mode=search_mode
+             )
 
         # Handle API error response from CivitaiAPI helper
         if meili_results and isinstance(meili_results, dict) and "error" in meili_results:
@@ -103,20 +116,7 @@ async def route_search_models(request):
               for hit in meili_results.get("hits", []):
                    if not isinstance(hit, dict): continue # Skip invalid hits
 
-                   thumbnail_url = None
-                   # Get thumbnail from images array (prefer the first that is not a video)
                    images = hit.get("images")
-                   if images and isinstance(images, list) and len(images) > 0:
-                       first_image = next((i for i in images if isinstance(i, dict) and i.get("type") != "video"), images[0])
-                       # Ensure first image is a dict with a 'url' field
-                       if isinstance(first_image, dict) and first_image.get("url"):
-                           image_id = first_image["url"]
-                           # Construct URL with a default width (e.g., 256 or 450)
-                           thumbnail_url = f"{image_base_url}/{image_id}/width=256" # Adjust width as needed
-
-                   # Extract latest version info (Meili response includes 'version' object for the primary version)
-                   latest_version_info = hit.get("version", {}) or {} # Ensure it's a dict
-
                    # Rewrite all image URLs to full CDN URLs so the frontend can use them directly
                    if images and isinstance(images, list):
                        for img in images:
@@ -126,7 +126,12 @@ async def route_search_models(request):
                                if not raw.startswith("http"):
                                    img["url"] = f"{image_base_url}/{raw}/width=450"
 
-                   hit['thumbnailUrl'] = thumbnail_url # Add processed thumbnail URL directly to the hit object
+                   # Cover: the first still image, or a still frame when there are only videos
+                   covers = [i for i in images or [] if isinstance(i, dict) and i.get("url")]
+                   cover = next((i for i in covers if i.get("type") != "video"), covers[0] if covers else {})
+                   size = "anim=false,transcode=true,width=450" if cover.get("type") == "video" else "width=256"
+                   hit['thumbnailUrl'] = cover["url"].replace("width=450", size) if cover else None
+                   hit['thumbnailNsfwLevel'] = cover.get("nsfwLevel")
 
                    processed_items.append(hit)
 
@@ -141,6 +146,7 @@ async def route_search_models(request):
                   "metadata": {
                       "totalItems": total_hits,
                       "currentPage": current_page,
+                      "nextCursor": meili_results.get("nextCursor"),
                       "pageSize": limit, # The limit used for the request
                       "totalPages": total_pages,
                       # Meili provides offset, limit, processingTimeMs which could also be passed if useful

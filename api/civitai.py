@@ -151,6 +151,58 @@ class CivitaiAPI:
         response.raise_for_status()
         return sorted(response.json()["results"][0]["facetDistribution"]["versions.baseModel"])
 
+    def search_models_all_ratings(self, query: str = "", types: Optional[List[str]] = None,
+                                  base_models: Optional[List[str]] = None, sort: str = "Most Downloaded",
+                                  limit: int = 20, cursor: str = "", search_mode: str = "all") -> Dict[str, Any]:
+        """Searches models of every rating, shaped like the search index's hits.
+
+        The index only holds models that have a PG image, and only their PG images; the REST API lists all.
+        """
+        params = {"limit": limit, "nsfw": "true", "sort": sort}
+        if types:
+            params["types"] = types
+        if base_models:
+            params["baseModels"] = base_models
+        if cursor:
+            params["cursor"] = cursor
+        if query:
+            params["username" if search_mode == "username" else "query"] = query
+
+        result = self._request("GET", "models", params=params, timeout=45)
+        if "username" in params and result and result.get("status_code") == 404:
+            # REST wants the exact username; the index finds it from a part of it.
+            found = (self.search_models_meili(query, limit=1, nsfw=True, search_mode="username") or {}).get("hits")
+            if not found:
+                return {"hits": []}
+            params["username"] = found[0]["user"]["username"]
+            result = self._request("GET", "models", params=params, timeout=45)
+        if not result or "error" in result:
+            return result or {"hits": []}
+
+        hits = []
+        for model in result.get("items") or []:
+            versions = model.get("modelVersions") or []
+            pg_only = model.get("minor") or model.get("sfwOnly")
+            images = [
+                {**img, "url": img["url"].replace("/original=true/", "/width=450/")}
+                for v in versions for img in v.get("images") or []
+                if img.get("url") and ((img.get("nsfwLevel") or 0) <= 1 or not (pg_only or img.get("minor")))
+            ]
+            hits.append({
+                "id": model.get("id"),
+                "name": model.get("name"),
+                "type": model.get("type"),
+                "nsfwLevel": [level for level in (1, 2, 4, 8, 16, 32) if (model.get("nsfwLevel") or 0) & level],
+                "user": model.get("creator"),
+                "metrics": model.get("stats"),
+                "tags": [{"name": tag} for tag in model.get("tags") or []],
+                "publishedAt": versions[0].get("publishedAt") if versions else None,
+                "version": {k: versions[0].get(k) for k in ("id", "name", "baseModel", "trainedWords")} if versions else {},
+                "versions": [{k: v.get(k) for k in ("id", "name", "baseModel", "trainedWords")} for v in versions],
+                "images": images[:20],
+            })
+        return {"hits": hits, "nextCursor": (result.get("metadata") or {}).get("nextCursor")}
+
     def search_models_meili(self, query: str, types: Optional[List[str]] = None,
                             base_models: Optional[List[str]] = None,
                             sort: str = 'metrics.downloadCount:desc', # Default to Most Downloaded

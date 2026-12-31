@@ -37,6 +37,12 @@ export async function handleBrowseLoad(ui) {
         ui.browseRefreshButton.disabled = true;
     }
 
+    const unlocked = isContentUnlocked(ui.settings);
+    // Unlocked results are paged by cursor: page N needs the one page N-1 returned.
+    const cursors = ui._browseCursors || [];
+    if (unlocked && !cursors[ui.browsePagination.currentPage]) ui.browsePagination.currentPage = 1;
+    const page = ui.browsePagination.currentPage;
+
     const selectedType = ui.browseActiveType || 'all';
     const params = {
         query: ui.browseSearchInput?.value?.trim() || '',
@@ -45,11 +51,12 @@ export async function handleBrowseLoad(ui) {
         base_models: ui.getBrowseSelectedBaseModels(),
         sort: ui.browseSortSelect?.value || 'Most Downloaded',
         limit: ui.browsePagination.limit,
-        page: ui.browsePagination.currentPage,
+        page,
+        cursor: unlocked && page > 1 ? cursors[page] : '',
         api_key: ui.settings?.apiKey || '',
         // Only ask Civitai for every rating level once the user has unlocked
         // content; otherwise its default filtering stays in place.
-        nsfw: isContentUnlocked(ui.settings),
+        nsfw: unlocked,
     };
 
     // Typing, paging and filter changes can overlap; only the newest request may render.
@@ -63,6 +70,16 @@ export async function handleBrowseLoad(ui) {
         if (seq !== ui._browseLoadSeq) return;
         if (!response || !response.metadata || !Array.isArray(response.items)) {
             throw new Error("Received invalid data from browse API.");
+        }
+
+        if (unlocked) {
+            const next = response.metadata.nextCursor;
+            ui._browseCursors = page === 1 ? [] : cursors;
+            if (next) ui._browseCursors[page + 1] = next;
+            response.metadata.totalPages = Math.max(page, ui._browseCursors.length - 1);
+            response.metadata.totalItems = undefined; // Civitai gives no total here
+        } else {
+            ui._browseCursors = [];
         }
 
         if (response.items.length === 0) {

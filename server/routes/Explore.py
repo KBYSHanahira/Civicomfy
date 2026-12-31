@@ -51,7 +51,7 @@ async def route_images(request):
         "withMeta": "true",
         "sort": data.get("sort") if data.get("sort") in IMAGE_SORTS else "Most Reactions",
         "period": data.get("period") if data.get("period") in IMAGE_PERIODS else "Week",
-        "nsfw": "true" if data.get("nsfw") is True else "false",
+        "nsfw": "X" if data.get("nsfw") is True else "false",  # "true" leaves out the safe ones
     }
     if _text(data, "cursor"):
         params["cursor"] = _text(data, "cursor")
