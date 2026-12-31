@@ -12,7 +12,7 @@ import server # ComfyUI server instance
 from ..utils import get_request_json, int_field, one_line, upstream_error
 from ...downloader.manager import manager as download_manager
 from ...api.civitai import CivitaiAPI
-from ...utils.helpers import EXECUTABLE_EXTENSIONS, get_model_dir, parse_civitai_input, sanitize_filename, select_primary_file
+from ...utils.helpers import EXECUTABLE_EXTENSIONS, custom_model_filename, get_model_dir, parse_civitai_input, sanitize_filename, select_primary_file
 from ...config import METADATA_SUFFIX, PREVIEW_SUFFIX
 
 prompt_server = server.PromptServer.instance
@@ -241,12 +241,7 @@ async def route_download_model(request):
 
         # Filename: ignore any path separators in custom name; treat as base name only
         if custom_filename_input:
-            safe_name = sanitize_filename(custom_filename_input)
-            base, ext = os.path.splitext(safe_name)
-            if not ext:
-                _, api_ext = os.path.splitext(api_filename)
-                ext = api_ext or ".safetensors"
-            final_filename = base + ext
+            final_filename = custom_model_filename(custom_filename_input, api_filename)
         if os.path.splitext(final_filename)[1].lower() in EXECUTABLE_EXTENSIONS:
             raise web.HTTPBadRequest(reason="Filename can't use an executable file extension.")
 
@@ -347,6 +342,23 @@ async def route_download_model(request):
              local_size = os.path.getsize(output_path)
              # Relax size check slightly (e.g., within 1KB) OR if API size is unknown (0)
              size_matches = api_size_bytes > 0 and abs(api_size_bytes - local_size) <= 1024
+
+             # Two models can share a filename and size; the sidecar says which one this is.
+             saved_version_id = None
+             if metadata_exists:
+                 try:
+                     with open(meta_path, 'r', encoding='utf-8') as meta_file:
+                         saved_version_id = json.load(meta_file).get("VersionId")
+                 except (OSError, ValueError, AttributeError) as meta_e:
+                     print(f"[Server Download] Warning: Could not read {meta_path}: {meta_e}")
+
+             if saved_version_id and target_version_id and str(saved_version_id) != str(target_version_id):
+                 return web.json_response({
+                     "status": "exists_size_mismatch",
+                     "message": f"'{final_filename}' is already used by another model or version. Enter a custom filename to keep both.",
+                     "path": output_path,
+                     "filename": final_filename,
+                 })
 
              if size_matches:
                  print(f"[Server Download] File already exists and size matches: {output_path}")
@@ -489,6 +501,13 @@ async def route_download_model(request):
             "civitai_version_info": version_info,
             "civitai_primary_file": primary_file, # Pass the selected file object
         }
+
+        if download_manager.is_pending(output_path):
+            return web.json_response({
+                "status": "exists",
+                "message": f"'{final_filename}' is already in the download queue.",
+                "filename": final_filename,
+            })
 
         download_id = download_manager.add_to_queue(download_info)
 

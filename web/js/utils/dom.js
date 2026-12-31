@@ -135,3 +135,18 @@ export function addCssLink(relativeHref, id = "civitai-downloader-styles") {
     console.error("[Civicomfy] Error creating CSS link. import.meta.url may be unsupported in this context.", e);
   }
 }
+
+/** Copies text; rejects when the browser refuses. Pages opened over plain http from another device have no clipboard API. */
+export async function copyText(text) {
+  if (navigator.clipboard) return navigator.clipboard.writeText(text);
+  const focused = document.activeElement;
+  const area = document.createElement('textarea');
+  area.value = text;
+  area.style.cssText = 'position:fixed;opacity:0;';
+  document.body.appendChild(area);
+  area.select();
+  const copied = document.execCommand('copy');
+  area.remove();
+  focused?.focus({ preventScroll: true });
+  if (!copied) throw new Error('Copy failed');
+}

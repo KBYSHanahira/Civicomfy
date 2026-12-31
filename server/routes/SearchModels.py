@@ -50,6 +50,9 @@ async def route_search_models(request):
                 # Ensure we handle cases where the map might return None or duplicate types
                 if api_type and api_type not in api_types_filter:
                     api_types_filter.append(api_type)
+            # All three kinds live in the loras folder.
+            if "loras" in model_type_keys:
+                api_types_filter += [t for t in ("LoCon", "DoRA") if t not in api_types_filter]
 
         # 2. Base Model Filters (assume frontend sends exact names like "SD 1.5")
         valid_base_models = []
@@ -101,10 +104,10 @@ async def route_search_models(request):
                    if not isinstance(hit, dict): continue # Skip invalid hits
 
                    thumbnail_url = None
-                   # Get thumbnail from images array (prefer first image)
+                   # Get thumbnail from images array (prefer the first that is not a video)
                    images = hit.get("images")
                    if images and isinstance(images, list) and len(images) > 0:
-                       first_image = images[0]
+                       first_image = next((i for i in images if isinstance(i, dict) and i.get("type") != "video"), images[0])
                        # Ensure first image is a dict with a 'url' field
                        if isinstance(first_image, dict) and first_image.get("url"):
                            image_id = first_image["url"]

@@ -58,6 +58,7 @@ function _sum(posts, field) {
 function _render(ui) {
     const state = ui._myPosts;
     const posts = [...state.posts.values()];
+    posts.forEach(post => post.images.sort((a, b) => a.id - b.id));  // the API lists newest first; the cover is the first upload
 
     const profile = ui.modal.querySelector('#cfy-myposts-profile');
     const p = state.profile;

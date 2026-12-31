@@ -80,6 +80,17 @@ def get_model_dir(model_type: str) -> str:
 # A custom file name must not turn a download into a script that the user (or a custom node loader) might run.
 EXECUTABLE_EXTENSIONS = {'.bat', '.cmd', '.com', '.exe', '.dll', '.msi', '.scr', '.lnk', '.ps1', '.vbs', '.js', '.jar', '.py', '.sh'}
 
+MODEL_EXTENSIONS = {'.safetensors', '.ckpt', '.pt', '.pth', '.bin', '.gguf', '.sft'}
+
+def custom_model_filename(custom_name: str, source_filename: str) -> str:
+    """Sanitized custom name with the source file's extension; "Kuma v1.5" has none of its own."""
+    name = sanitize_filename(custom_name)
+    source_ext = os.path.splitext(source_filename)[1] or '.safetensors'
+    ext = os.path.splitext(name)[1].lower()
+    if ext in MODEL_EXTENSIONS or ext in EXECUTABLE_EXTENSIONS or ext == source_ext.lower():
+        return name
+    return name + source_ext
+
 def get_default_model_dir(model_type: str, ensure: bool = True) -> str:
     """
     Resolve the default absolute directory for a model type using ComfyUI's

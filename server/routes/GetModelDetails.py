@@ -137,11 +137,8 @@ async def route_get_model_details(request):
         images = version_info.get("images") # Get the images list from the version info
         nsfw_level = None
 
-        # Check if images list exists, is a list, has items, and the first item is valid with a URL
-        if images and isinstance(images, list) and len(images) > 0 and \
-           isinstance(images[0], dict) and images[0].get("url"):
-            # Use the URL of the very first image directly
-            first_image = images[0]
+        first_image = next((i for i in images or [] if isinstance(i, dict) and i.get("url") and i.get("type") != "video"), None)
+        if first_image:
             thumbnail_url = _clamp_civitai_image_width(first_image["url"])
             try:
                 lvl = first_image.get("nsfwLevel")
@@ -226,6 +223,7 @@ async def route_get_model_details(request):
             "preview_images": preview_images,
             # Optionally include basic version info like baseModel
             "base_model": version_info.get("baseModel", "N/A"),
+            "downloads_disabled": version_info.get("usageControl") not in (None, "Download"),
             "tags": model_info.get("tags", []),
             "trained_words": version_info.get("trainedWords", []),
         })

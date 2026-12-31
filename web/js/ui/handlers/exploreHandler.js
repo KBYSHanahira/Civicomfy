@@ -3,7 +3,7 @@
 import { app } from "../../../../../scripts/app.js";
 import { CivitaiDownloaderAPI } from "../../api/civitai.js";
 import { isContentUnlocked } from "./settingsHandler.js";
-import { esc } from "../../utils/dom.js";
+import { copyText, esc } from "../../utils/dom.js";
 
 const MODEL_FILE = /\.(safetensors|ckpt|pt|pth|bin|gguf|sft)$/i;
 
@@ -228,7 +228,7 @@ export function initExploreTab(ui) {
         }
         else if (action === 'more') loadImages(ui, true);
         else if (action === 'refresh') loadImages(ui);
-        else if (action === 'copy') navigator.clipboard.writeText(text).then(() => ui.showToast('Prompt copied', 'success'), () => ui.showToast('Could not copy', 'error'));
+        else if (action === 'copy') copyText(text).then(() => ui.showToast('Prompt copied', 'success'), () => ui.showToast('Could not copy', 'error'));
         else if (action === 'get') openInDownload(ui, url, folder);
         else if (action === 'files') showFiles(ui, btn);
         else if (action === 'find') {

@@ -2,7 +2,7 @@
 // Usage: renderBrowseCards(uiInstance, itemsArray)
 //        showBrowseCardInfo(uiInstance, modelId)
 
-import { attachLightboxZoom, esc } from "../utils/dom.js";
+import { copyText, attachLightboxZoom, esc } from "../utils/dom.js";
 import { buildCivitaiModelUrl } from "./handlers/settingsHandler.js";
 import { typeColor } from "./typeColors.js";
 import { CivitaiDownloaderAPI } from "../api/civitai.js";
@@ -730,7 +730,7 @@ function _renderBrowseInfoModal(ui, hit) {
 
         grid.addEventListener('click', e => {
             const btn = e.target.closest('.civitai-browse-info-copy-id');
-            if (btn) { navigator.clipboard?.writeText(btn.dataset.copy).catch(() => {}); ui.showToast('Copied!', 'success', 1200); }
+            if (btn) { copyText(btn.dataset.copy).catch(() => {}); ui.showToast('Copied!', 'success', 1200); }
         });
 
         sec.appendChild(grid);
@@ -747,7 +747,7 @@ function _renderBrowseInfoModal(ui, hit) {
         copyAllBtn.className = 'civitai-button small';
         copyAllBtn.innerHTML = '<i class="fas fa-copy"></i> Copy All';
         copyAllBtn.addEventListener('click', () => {
-            navigator.clipboard?.writeText(allTrainedWords.join(', ')).catch(() => {});
+            copyText(allTrainedWords.join(', ')).catch(() => {});
             ui.showToast('All trigger words copied!', 'success', 1500);
         });
         twHeader.appendChild(copyAllBtn);
@@ -761,7 +761,7 @@ function _renderBrowseInfoModal(ui, hit) {
             chip.textContent = w;
             chip.title = 'Click to copy';
             chip.addEventListener('click', () => {
-                navigator.clipboard?.writeText(w).catch(() => {});
+                copyText(w).catch(() => {});
                 ui.showToast(`Copied: ${w}`, 'success', 1200);
             });
             twWrap.appendChild(chip);
@@ -909,7 +909,7 @@ function _renderBrowseInfoModal(ui, hit) {
             copyBtn.title = 'Copy prompt';
             copyBtn.innerHTML = '<i class="fas fa-copy"></i>';
             copyBtn.addEventListener('click', () => {
-                navigator.clipboard?.writeText(meta.prompt).catch(() => {});
+                copyText(meta.prompt).catch(() => {});
                 ui.showToast('Prompt copied!', 'success', 1500);
             });
             promptHeader.appendChild(copyBtn);
@@ -980,7 +980,7 @@ function _renderBrowseInfoModal(ui, hit) {
     copyIdBtn.title = 'Copy Model ID to clipboard';
     copyIdBtn.innerHTML = '<i class="fas fa-copy"></i> Copy ID';
     copyIdBtn.addEventListener('click', () => {
-        navigator.clipboard?.writeText(String(modelId)).catch(() => {});
+        copyText(String(modelId)).catch(() => {});
         ui.showToast('Model ID copied!', 'success', 1200);
     });
 

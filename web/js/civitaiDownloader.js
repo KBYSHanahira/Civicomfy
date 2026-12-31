@@ -1,5 +1,5 @@
 import { app } from "../../../scripts/app.js";
-import { addCssLink } from "./utils/dom.js";
+import { copyText, addCssLink } from "./utils/dom.js";
 import { CivitaiDownloaderUI } from "./ui/UI.js";
 import { Dialog } from "./ui/dialog.js";
 import { showModelDetailModal } from "./ui/handlers/myModelsHandler.js";
@@ -70,6 +70,9 @@ function addMenuButton() {
     civitaiButton.onclick = async () => {
         if (!window.civitaiDownloaderUI) {
             console.info(`[${EXTENSION_NAME}] Creating CivitaiDownloaderUI instance...`);
+            // A second click must not open the window before the saved settings are in it.
+            civitaiButton.disabled = true;
+            civitaiButton.style.cursor = "progress";
             window.civitaiDownloaderUI = new CivitaiDownloaderUI();
             document.body.appendChild(window.civitaiDownloaderUI.modal);
 
@@ -79,6 +82,9 @@ function addMenuButton() {
             } catch (error) {
                 console.error(`[${EXTENSION_NAME}] Error during UI initialization:`, error);
                 window.civitaiDownloaderUI?.showToast("Error initializing UI components. Check console.", "error", 5000);
+            } finally {
+                civitaiButton.disabled = false;
+                civitaiButton.style.cursor = "";
             }
         }
 
@@ -197,7 +203,7 @@ app.registerExtension({
             ctx.closePath();
         }
 
-        const _copy = (text) => navigator.clipboard?.writeText(text).catch(() => {});
+        const _copy = (text) => copyText(text).catch(() => {});
 
         class CiviComfyModelInfoNode extends LG.LGraphNode {
             constructor() {

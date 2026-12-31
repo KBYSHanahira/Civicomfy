@@ -391,7 +391,7 @@ export function modalTemplate(settings = {}) {
               <div class="civitai-form-group">
                 <h4 id="cfy-post-count">Pick images below</h4>
                 <div id="cfy-post-selected" class="cfy-post-selected"></div>
-                <p class="civitai-field-hint">The model is read from each image's embedded workflow and matched to your downloaded models. Images made with different models become separate posts. Click a selected image to see its details. Drag images to reorder them: the first one becomes the post cover.</p>
+                <p class="civitai-field-hint">The model is read from each image's embedded workflow and matched to your downloaded models. All images go into one post in this order; the post is linked to a model only when every image used it. Click a selected image to see its details. Drag images to reorder them: the first one becomes the post cover.</p>
               </div>
               <div class="civitai-form-group inline">
                 <input type="checkbox" id="cfy-post-publish" class="civitai-checkbox">

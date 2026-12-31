@@ -21,9 +21,6 @@ class CivitaiAPI:
         self.base_headers = {'Content-Type': 'application/json'}
         if api_key:
             self.base_headers["Authorization"] = f"Bearer {api_key}"
-            print("[Civitai API] Using API Key.")
-        else:
-            print("[Civitai API] No API Key provided.")
 
     def _get_request_headers(self, method: str, has_json_data: bool) -> Dict[str, str]:
         """Returns headers for a specific request."""
@@ -126,37 +123,6 @@ class CivitaiAPI:
             return result
         return result
 
-    def search_models(self, query: str, types: Optional[List[str]] = None,
-                      sort: str = 'Highest Rated', period: str = 'AllTime',
-                      limit: int = 20, page: int = 1,
-                      nsfw: Optional[bool] = None) -> Optional[Dict[str, Any]]:
-        """Searches for models on Civitai. (GET /models)"""
-        endpoint = "/models"
-        params = {
-            "limit": max(1, min(100, limit)), # Ensure limit is reasonable
-            "page": max(1, page),
-            "query": query,
-            "sort": sort,
-            "period": period
-        }
-        if types:
-            # `requests` handles lists by appending multiple key=value pairs,
-            # which matches the expectation for 'array' type in the API doc.
-             params["types"] = types
-        if nsfw is not None:
-            params["nsfw"] = str(nsfw).lower() # API expects string "true" or "false"
-
-        result = self._request("GET", endpoint, params=params)
-        if isinstance(result, dict) and "error" in result:
-            return result
-        # Ensure structure is as expected before returning
-        if isinstance(result, dict) and "items" in result and "metadata" in result:
-             return result
-        else:
-             print(f"Warning: Unexpected search result format: {result}")
-             # Return a consistent empty structure on unexpected format
-             return {"items": [], "metadata": {"totalItems": 0, "currentPage": page, "pageSize": limit, "totalPages": 0}}
-        
     def get_version_images_from_search(self, model_id: int, version_id: int) -> List[Dict[str, Any]]:
         """Images of one model version as the search index lists them.
 

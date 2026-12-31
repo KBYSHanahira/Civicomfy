@@ -12,7 +12,7 @@ import server  # ComfyUI server instance
 from ..utils import get_request_json, int_field, one_line
 from ...downloader.manager import manager as download_manager
 from ...api.huggingface import HuggingFaceAPI
-from ...utils.helpers import EXECUTABLE_EXTENSIONS, get_model_dir, sanitize_filename
+from ...utils.helpers import EXECUTABLE_EXTENSIONS, custom_model_filename, get_model_dir, sanitize_filename
 from ...config import METADATA_SUFFIX, PREVIEW_SUFFIX
 
 prompt_server = server.PromptServer.instance
@@ -60,12 +60,7 @@ async def route_download_model_hf(request):
 
         # --- Determine final filename ---
         if custom_filename_input:
-            safe_name = sanitize_filename(custom_filename_input)
-            base, ext = os.path.splitext(safe_name)
-            if not ext:
-                _, api_ext = os.path.splitext(filename)
-                safe_name = base + (api_ext or "")
-            final_filename = safe_name
+            final_filename = custom_model_filename(custom_filename_input, filename)
         else:
             final_filename = sanitize_filename(filename)
         if os.path.splitext(final_filename)[1].lower() in EXECUTABLE_EXTENSIONS:
@@ -200,6 +195,13 @@ async def route_download_model_hf(request):
             "civitai_primary_file": {},
             "thumbnail": None,
         }
+
+        if download_manager.is_pending(output_path):
+            return web.json_response({
+                "status": "exists",
+                "message": f"'{final_filename}' is already in the download queue.",
+                "filename": final_filename,
+            })
 
         download_id = download_manager.add_to_queue(download_info)
 

@@ -27,8 +27,8 @@ LOADER_INPUTS = (("ckpt_name", "checkpoints", "CHECKPOINT"), ("unet_name", "diff
 
 def _resolve_image(item):
     """Absolute path of an output image, or None when it is not an uploadable file inside the output folder."""
-    filename = (item.get("filename") or "").strip()
-    subfolder = (item.get("subfolder") or "").strip()
+    filename = str(item.get("filename") or "").strip()
+    subfolder = str(item.get("subfolder") or "").strip()
     if not filename or os.path.splitext(filename)[1].lower() not in UPLOAD_EXTENSIONS:
         return None
     output_dir = os.path.realpath(_get_output_dir())
@@ -200,7 +200,7 @@ async def route_upload_preview(request):
 
 @prompt_server.routes.post("/civitai/upload_to_civitai")
 async def route_upload_to_civitai(request):
-    """Upload the images as Civitai posts, one per detected model; drafts unless publish is true."""
+    """Upload the images as one Civitai post in request order; a draft unless publish is true."""
     try:
         data = await get_request_json(request)
     except web.HTTPBadRequest as e:
@@ -216,17 +216,20 @@ async def route_upload_to_civitai(request):
     detail = str(data.get("detail") or "").strip()[:2000]
     publish = data.get("publish") is True
 
-    groups = {}
-    for path, info, reason in await asyncio.to_thread(_inspect_all, items):
-        if not reason:
-            model = info["model"]
-            groups.setdefault(model["version_id"] if model else None, {"model": model, "images": []})["images"].append((path, info))
+    inspected = await asyncio.to_thread(_inspect_all, items)
+    skipped = [f"{item.get('filename') if isinstance(item, dict) else item} ({reason})" for item, (_, _, reason) in zip(items, inspected) if reason]
+    if skipped:
+        return web.json_response({"error": f"Nothing was posted. Remove these images first: {', '.join(skipped)}"}, status=400)
+
+    # One post keeps the user's order and cover. It is linked to a model only when every image used that model.
+    images = [(path, info) for path, info, _ in inspected]
+    version_ids = {info["model"]["version_id"] if info["model"] else None for _, info in images}
+    model = images[0][1]["model"] if len(version_ids) == 1 else None
 
     posts, errors = [], []
-    for version_id, group in groups.items():
-        try:
-            created = await asyncio.to_thread(_upload_post, api_key.strip(), version_id, group["images"], title, detail, publish)
-            posts.append({"model": group["model"], "count": len(group["images"]), "result": created})
-        except (RuntimeError, requests.RequestException, KeyError, ValueError, AttributeError) as e:
-            errors.append(one_line(e))
+    try:
+        created = await asyncio.to_thread(_upload_post, api_key.strip(), model["version_id"] if model else None, images, title, detail, publish)
+        posts.append({"model": model, "count": len(images), "result": created})
+    except (RuntimeError, requests.RequestException, KeyError, ValueError, AttributeError) as e:
+        errors.append(one_line(e))
     return web.json_response({"posts": posts, "errors": errors})

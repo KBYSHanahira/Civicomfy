@@ -68,8 +68,8 @@ export function renderDownloadList(ui, items, container, emptyMessage) {
       chip(item.file_precision ? String(item.file_precision).toUpperCase() : '', '', 'Precision'),
       chip(item.file_model_size || '', '', 'Model size'),
       // Only worth showing when it isn't the single-connection default.
-      (connectionType !== 'N/A' && String(connectionType) !== '1')
-        ? `<span class="civitai-dl-chip" title="Connections">${esc(connectionType)} conn</span>` : '',
+      String(connectionType).startsWith('Multi')
+        ? `<span class="civitai-dl-chip" title="Connections">${esc(connectionType)}</span>` : '',
     ].filter(Boolean).join('');
 
     const statusModifier = {
@@ -121,7 +121,8 @@ export function renderDownloadList(ui, items, container, emptyMessage) {
     if (status === 'queued' || status === 'downloading' || status === 'starting' || status === 'paused') {
       innerHTML += `<button class="civitai-button danger small civitai-cancel-button" data-id="${esc(id)}" title="Cancel Download"><i class="fas fa-times"></i></button>`;
     }
-    if (status === 'failed' || status === 'cancelled') {
+    // Trying again can't get past a creator who turned downloads off.
+    if ((status === 'failed' || status === 'cancelled') && !/disabled downloads/i.test(errorMsg || '')) {
       innerHTML += `<button class="civitai-button small civitai-retry-button" data-id="${esc(id)}" title="Retry Download"><i class="fas fa-redo"></i></button>`;
     }
     if (status === 'completed') {

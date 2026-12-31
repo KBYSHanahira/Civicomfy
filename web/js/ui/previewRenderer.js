@@ -1,6 +1,6 @@
 // Renders the download preview panel
 
-import { attachLightboxZoom, esc } from "../utils/dom.js";
+import { copyText, attachLightboxZoom, esc } from "../utils/dom.js";
 import { sanitizeHtml } from "../utils/sanitize.js";
 import { buildCivitaiModelUrl } from "./handlers/settingsHandler.js";
 import { loadRequirements } from "./requirementsRenderer.js";
@@ -28,7 +28,6 @@ export function renderDownloadPreview(ui, data) {
   const previewImages = Array.isArray(data.preview_images) ? data.preview_images : [];
   const nsfwLevel    = Number(data.nsfw_level ?? 0);
   const blurMinLevel = Number(ui.settings?.nsfwBlurMinLevel ?? 4);
-  const shouldBlur   = ui.settings?.hideMatureInSearch === true && nsfwLevel >= blurMinLevel;
   const civitaiLink  = buildCivitaiModelUrl(modelId, data.version_id);
   const onError      = `this.onerror=null; this.src='${PLACEHOLDER_IMAGE_URL}';`;
   const thumbnail    = data.thumbnail_url || PLACEHOLDER_IMAGE_URL;
@@ -41,7 +40,7 @@ export function renderDownloadPreview(ui, data) {
     : [{ url: thumbnail, nsfwLevel }];
 
   function isImgBlurred(img) {
-    return shouldBlur && (img.nsfwLevel ?? 0) >= blurMinLevel;
+    return ui.settings?.hideMatureInSearch === true && (img.nsfwLevel ?? 0) >= blurMinLevel;
   }
 
   // Thumbnail strip
@@ -78,7 +77,7 @@ export function renderDownloadPreview(ui, data) {
         <div class="cfy-prev-word-group${gi > 0 ? ' cfy-prev-word-group--sep' : ''}">
           <div class="cfy-prev-word-group-header">
             <span class="cfy-prev-word-group-label"><i class="fas fa-layer-group"></i> Group ${gi + 1}</span>
-            <button class="cfy-copy-btn" data-copy-type="group" data-group-idx="${gi}" title="Copy group ${gi + 1}">
+            <button type="button" class="cfy-copy-btn" data-copy-type="group" data-group-idx="${gi}" title="Copy group ${gi + 1}">
               <i class="fas fa-copy"></i> Copy
             </button>
           </div>
@@ -88,7 +87,7 @@ export function renderDownloadPreview(ui, data) {
       <div class="cfy-prev-box cfy-prev-box--amber">
         <div class="cfy-prev-box-header">
           <span class="cfy-prev-section-label"><i class="fas fa-pen-nib"></i> Trigger Words</span>
-          <button class="cfy-copy-btn" data-copy-type="words" title="Copy all trigger words">
+          <button type="button" class="cfy-copy-btn" data-copy-type="words" title="Copy all trigger words">
             <i class="fas fa-copy"></i> Copy All
           </button>
         </div>
@@ -143,6 +142,12 @@ export function renderDownloadPreview(ui, data) {
           </div>
         </div>
 
+        ${data.downloads_disabled ? `
+        <div class="cfy-prev-box cfy-prev-box--amber" role="note">
+          <span class="cfy-prev-section-label"><i class="fas fa-lock"></i> Downloads disabled</span>
+          <div>The creator turned off downloads for this version. It can only be used on Civitai, so downloading it here will fail.</div>
+        </div>` : ''}
+
         <div class="cfy-prev-stats">
           ${statItem('download', stats.downloads, 'Downloads')}
           ${statItem('thumbs-up', stats.likes, 'Likes')}
@@ -173,7 +178,7 @@ export function renderDownloadPreview(ui, data) {
         <div class="cfy-prev-box cfy-prev-box--muted">
           <div class="cfy-prev-box-header">
             <span class="cfy-prev-section-label"><i class="fas fa-tags"></i> Tags</span>
-            <button class="cfy-copy-btn" data-copy-type="tags" title="Copy all tags">
+            <button type="button" class="cfy-copy-btn" data-copy-type="tags" title="Copy all tags">
               <i class="fas fa-copy"></i> Copy All
             </button>
           </div>
@@ -216,9 +221,8 @@ export function renderDownloadPreview(ui, data) {
     setTimeout(() => { t.classList.remove('visible'); setTimeout(() => t.remove(), 300); }, 1800);
   }
 
-  function copyText(text, btn, toastMsg) {
-    if (!navigator.clipboard) return showCopyToast('Copy failed'); // plain-http pages have no clipboard API
-    navigator.clipboard.writeText(text).then(() => {
+  function copyWithToast(text, btn, toastMsg) {
+    copyText(text).then(() => {
       showCopyToast(toastMsg || 'Copied!');
       if (btn && !btn.classList.contains('copied')) {
         btn.classList.add('copied');
@@ -235,25 +239,25 @@ export function renderDownloadPreview(ui, data) {
       const type = btn.dataset.copyType;
       if (type === 'words') {
         const all = trainedWords.flatMap(g => g.split(',').map(w => w.trim()).filter(Boolean));
-        copyText(all.join(', '), btn, `Copied ${all.length} trigger word${all.length !== 1 ? 's' : ''}!`);
+        copyWithToast(all.join(', '), btn, `Copied ${all.length} trigger word${all.length !== 1 ? 's' : ''}!`);
       } else if (type === 'group') {
         const gi = parseInt(btn.dataset.groupIdx, 10);
         const words = trainedWords[gi].split(',').map(w => w.trim()).filter(Boolean);
-        copyText(words.join(', '), btn, `Copied ${words.length} word${words.length !== 1 ? 's' : ''}!`);
+        copyWithToast(words.join(', '), btn, `Copied ${words.length} word${words.length !== 1 ? 's' : ''}!`);
       } else if (type === 'tags') {
-        copyText(tags.join(', '), btn, `Copied ${tags.length} tag${tags.length !== 1 ? 's' : ''}!`);
+        copyWithToast(tags.join(', '), btn, `Copied ${tags.length} tag${tags.length !== 1 ? 's' : ''}!`);
       }
     });
   });
 
   // Individual trigger word click-to-copy
   ui.downloadPreviewArea.querySelectorAll('.cfy-prev-trained-word').forEach(el => {
-    el.addEventListener('click', () => copyText(el.dataset.word, null, `Copied "${el.dataset.word}"`));
+    el.addEventListener('click', () => copyWithToast(el.dataset.word, null, `Copied "${el.dataset.word}"`));
   });
 
   // Individual tag click-to-copy
   ui.downloadPreviewArea.querySelectorAll('.cfy-prev-tag').forEach(el => {
-    el.addEventListener('click', () => copyText(el.dataset.tag, null, `Copied "${el.dataset.tag}"`));
+    el.addEventListener('click', () => copyWithToast(el.dataset.tag, null, `Copied "${el.dataset.tag}"`));
   });
 
   // Hero image click-to-lightbox (works for single and multiple images)

@@ -93,7 +93,7 @@ class DownloadManager:
         with self.lock:
             # Generate a unique ID
             timestamp = int(time.time() * 1000)
-            file_hint = os.path.basename(download_info.get('output_path', 'file'))[:10]
+            file_hint = os.path.basename(download_info.get('output_path', 'file'))[:10].rstrip('. ')  # Windows drops these from a folder name
             unique_num = sum(1 for item in self.queue if file_hint in item.get("id", "") or any(file_hint in h.get("id","") for h in self.history)) # Check history too
             download_id = f"dl_{timestamp}_{unique_num}_{file_hint}"
 
@@ -134,6 +134,16 @@ class DownloadManager:
             print(f"[Manager] Queued: {download_info.get('filename', 'N/A')} (ID: {download_id}, Size: {download_info.get('known_size', 'Unknown')})")
             return download_id
 
+    def is_pending(self, output_path: str) -> bool:
+        """True while a queued, paused or running download is going to write this file."""
+        target = os.path.normcase(os.path.abspath(output_path))
+        with self.lock:
+            return any(
+                os.path.normcase(os.path.abspath(item["output_path"])) == target
+                for item in [*self.queue, *self.active_downloads.values()]
+                if item.get("status") not in ("completed", "failed", "cancelled")
+            )
+
     # --- cancel_download remains the same ---
     def cancel_download(self, download_id: str) -> bool:
         """Requests cancellation of a queued or active download."""
@@ -144,6 +154,7 @@ class DownloadManager:
 
         with self.lock:
             # 1. Check queue first (can be fully handled under lock)
+            self._requeue_paused()
             for i, item in enumerate(self.queue):
                 if item["id"] == download_id:
                     cancelled_info = self.queue.pop(i)
@@ -219,6 +230,13 @@ class DownloadManager:
         # Return value determined above
         return False # Should have returned True earlier if successful
 
+    def _requeue_paused(self):
+        """Moves paused downloads out of the active slots. Call with the lock held."""
+        for dl_id in [i for i, info in self.active_downloads.items() if info.get("status") == "paused"]:
+            paused_info = self.active_downloads.pop(dl_id)
+            paused_info.pop("downloader_instance", None)
+            self.queue.insert(0, paused_info)
+
     def pause_download(self, download_id: str) -> bool:
         """Holds a queued download, or stops a running one keeping what it has."""
         with self.lock:
@@ -235,6 +253,7 @@ class DownloadManager:
 
     def resume_download(self, download_id: str) -> bool:
         with self.lock:
+            self._requeue_paused()
             item = next((i for i in self.queue if i["id"] == download_id and i["status"] == "paused"), None)
             if item:
                 item["status"] = "queued"
@@ -442,11 +461,7 @@ class DownloadManager:
                     dl_id for dl_id, info in self.active_downloads.items()
                     if info.get("status") in ["completed", "failed", "cancelled"] # Use .get() for safety
                 ]
-                for dl_id in [i for i, info in self.active_downloads.items() if info.get("status") == "paused"]:
-                    paused_info = self.active_downloads.pop(dl_id)
-                    paused_info.pop("downloader_instance", None)
-                    self.queue.insert(0, paused_info)
-                    processed_something = True
+                self._requeue_paused()
                 for dl_id in finished_ids:
                     # Check if still in active_downloads before popping (might have been removed by another thread edge case?)
                     if dl_id in self.active_downloads:
@@ -797,20 +812,20 @@ class DownloadManager:
                  print(f"[Manager] Download {download_id} completed ('{filename}'). Manual ComfyUI refresh may be needed for model list.")
 
     # --- NEW: Retry Download Method ---
-    def retry_download(self, original_download_id: str, api_key: Optional[str] = None) -> Dict[str, Any]:
-        """Finds a failed/cancelled download in history and re-queues it. `api_key` fills in for one that history
-        doesn't keep (it is never written to disk), e.g. after a restart."""
+    def retry_download(self, original_download_id: str, api_key: Optional[str] = None, hf_token: Optional[str] = None) -> Dict[str, Any]:
+        """Finds a failed/cancelled download in history and re-queues it with the current Civitai key or
+        Hugging Face token, whichever its source needs (history on disk keeps neither)."""
         with self.lock:
             if original_download_id in self._retrying:
                 return {"success": False, "error": "This download is already being retried."}
             self._retrying.add(original_download_id)
         try:
-            return self._retry_download(original_download_id, api_key)
+            return self._retry_download(original_download_id, api_key, hf_token)
         finally:
             with self.lock:
                 self._retrying.discard(original_download_id)
 
-    def _retry_download(self, original_download_id: str, api_key: Optional[str]) -> Dict[str, Any]:
+    def _retry_download(self, original_download_id: str, api_key: Optional[str], hf_token: Optional[str]) -> Dict[str, Any]:
         with self.lock:
             # Find the original download info in history
             original_info = next((item for item in self.history if item.get("id") == original_download_id), None)
@@ -843,19 +858,12 @@ class DownloadManager:
             # --- Crucially: Set force_redownload to True for retry ---
             # This ensures it overwrites the potentially corrupted/partial file from the previous attempt.
             retry_info["force_redownload"] = True
-            if api_key and not retry_info.get("api_key"):
-                retry_info["api_key"] = api_key
+            key = hf_token if retry_info.get("source") == "huggingface" else api_key
+            if key:
+                retry_info["api_key"] = key
 
-            # --- Validate required fields for queuing (redundant check, but safe) ---
-            required_for_retry = [
-                'url', 'output_path', 'num_connections', 'api_key', 'known_size',
-                'civitai_model_info', 'civitai_version_info', 'civitai_primary_file',
-                'thumbnail', 'filename', 'model_url_or_id', 'model_version_id', 'model_type',
-                'custom_filename', 'force_redownload'
-            ]
-            missing_keys = [key for key in required_for_retry if key not in retry_info or retry_info[key] is None and key != 'api_key' and key != 'custom_filename'] # Allow api_key/custom_filename to be None
-            #if missing_keys:
-            #    return {"success": False, "error": f"Cannot retry: Original download data is missing required fields: {', '.join(missing_keys)}"}
+        if self.is_pending(retry_info["output_path"]):
+            return {"success": False, "error": f"'{retry_info.get('filename')}' is already being downloaded."}
 
         # --- Add the prepared info to the queue (outside the lock for add_to_queue's own lock) ---
         # Note: add_to_queue acquires its own lock internally
@@ -1041,6 +1049,15 @@ def shutdown_manager():
                       print("[Manager] Warning: Process thread did not exit cleanly within timeout.")
         except Exception as e:
             print(f"[Manager] Error joining manager thread during shutdown: {e}")
+
+        # The queue thread is gone, so what it had not moved to history yet is recorded here.
+        with manager.lock:
+            for dl_id in list(manager.active_downloads):
+                info = manager.active_downloads.pop(dl_id)
+                if info.get("status") not in ("completed", "failed", "cancelled"):
+                    info["status"] = "cancelled"
+                    info["error"] = "ComfyUI was closed before the download finished."
+                manager._add_to_history(info)
     print("[Manager] Shutdown complete.")
 
 import atexit

@@ -1,7 +1,7 @@
 ﻿import { CivitaiDownloaderAPI } from "../../api/civitai.js";
 import { api } from "../../../../../scripts/api.js";
 import { app } from "../../../../../scripts/app.js";
-import { attachLightboxZoom, esc } from "../../utils/dom.js";
+import { copyText, attachLightboxZoom, esc } from "../../utils/dom.js";
 import { sanitizeHtml } from "../../utils/sanitize.js";
 import { getCivitaiDomain, buildCivitaiModelUrl } from "./settingsHandler.js";
 import { typeColor } from "../typeColors.js";
@@ -45,8 +45,6 @@ function _attachThumbWithFallback(img, model, size) {
     img.src = _modelThumbUrl(model, size);
 }
 
-// Track the CiviComfyModelInfo node added to workflow so it can be updated
-let _workflowNodeId = null;
 let _detailCleanup = null;
 let _lightboxCleanup = null;
 
@@ -180,15 +178,16 @@ export function renderMyModels(ui) {
     const filtered = all.filter(m => {
         const matchType = !typeFilter || m.model_type === typeFilter;
         const matchBase = baseFilters.length === 0 || baseFilters.includes((m.base_model || '').trim());
-        const matchName = !query || (m.name || '').toLowerCase().includes(query) || (m.rel_path || '').toLowerCase().includes(query);
+        const matchName = !query || [m.model_name, m.name, m.rel_path].some(s => (s || '').toLowerCase().includes(query));
         return matchType && matchBase && matchName;
     });
 
     // Sort
+    const shownName = m => m.model_name || m.name || '';
     filtered.sort((a, b) => {
         switch (sortBy) {
-            case 'name_asc':  return (a.name || '').localeCompare(b.name || '');
-            case 'name_desc': return (b.name || '').localeCompare(a.name || '');
+            case 'name_asc':  return shownName(a).localeCompare(shownName(b));
+            case 'name_desc': return shownName(b).localeCompare(shownName(a));
             case 'size_desc': return (b.size_bytes || 0) - (a.size_bytes || 0);
             case 'size_asc':  return (a.size_bytes || 0) - (b.size_bytes || 0);
             case 'time_asc':  return (a.modified || 0) - (b.modified || 0);
@@ -654,9 +653,9 @@ export function showModelDetailModal(model, opts = {}) {
         ['File Size',   _fmtBytes(model.size_bytes), null],
         ['Modified',    _fmtDate(model.modified),    null],
         ['Model ID',    model.civitai_model_id,
-            model.civitai_model_id ? () => { navigator.clipboard?.writeText(String(model.civitai_model_id)).catch(() => {}); ui.showToast('Model ID copied!', 'success', 1500); } : null],
+            model.civitai_model_id ? () => { copyText(String(model.civitai_model_id)).catch(() => {}); ui.showToast('Model ID copied!', 'success', 1500); } : null],
         ['Version ID',  model.civitai_version_id,
-            model.civitai_version_id ? () => { navigator.clipboard?.writeText(String(model.civitai_version_id)).catch(() => {}); ui.showToast('Version ID copied!', 'success', 1500); } : null],
+            model.civitai_version_id ? () => { copyText(String(model.civitai_version_id)).catch(() => {}); ui.showToast('Version ID copied!', 'success', 1500); } : null],
     ];
 
     kvRows.forEach(([key, val, onCopy]) => {
@@ -700,7 +699,7 @@ export function showModelDetailModal(model, opts = {}) {
         copyAllBtn.className = 'cfy-copy-btn';
         copyAllBtn.innerHTML = '<i class="fas fa-copy"></i> Copy All';
         copyAllBtn.addEventListener('click', () => {
-            navigator.clipboard?.writeText(model.trained_words.join(', ')).catch(() => {});
+            copyText(model.trained_words.join(', ')).catch(() => {});
             ui.showToast('All trigger words copied!', 'success', 1800);
         });
         twHeader.appendChild(copyAllBtn);
@@ -714,7 +713,7 @@ export function showModelDetailModal(model, opts = {}) {
             tag.textContent = w;
             tag.title = 'Click to copy';
             tag.addEventListener('click', () => {
-                navigator.clipboard?.writeText(w).catch(() => {});
+                copyText(w).catch(() => {});
                 ui.showToast(`Copied: ${w}`, 'success', 1500);
             });
             twWrap.appendChild(tag);
@@ -740,7 +739,7 @@ export function showModelDetailModal(model, opts = {}) {
             copyBtn.className = 'civitai-button small';
             copyBtn.innerHTML = '<i class="fas fa-copy"></i> Copy';
             copyBtn.addEventListener('click', () => {
-                navigator.clipboard?.writeText(prompt).catch(() => {});
+                copyText(prompt).catch(() => {});
                 ui.showToast('Prompt copied!', 'success', 1500);
             });
             cardHeader.appendChild(num);
@@ -788,7 +787,7 @@ export function showModelDetailModal(model, opts = {}) {
     copyPathBtn.innerHTML = '<i class="fas fa-copy"></i> Copy Path';
     copyPathBtn.title = 'Copy relative path';
     copyPathBtn.addEventListener('click', () => {
-        navigator.clipboard?.writeText(model.rel_path).catch(() => {});
+        copyText(model.rel_path).catch(() => {});
         ui.showToast('Path copied!', 'success', 1500);
     });
     footerLeft.appendChild(pathIcon);
@@ -801,18 +800,14 @@ export function showModelDetailModal(model, opts = {}) {
     // ── Send to Workflow button ────────────────────
     // Hidden when the popup is itself opened from a workflow node (redundant there).
     if (opts.showSendToWorkflow !== false) {
-    // Recover node ID from graph after page reload (module var reset to null)
-    if (_workflowNodeId === null && app.graph) {
-        const found = app.graph._nodes?.find(n => n.type === 'CiviComfyModelInfo');
-        if (found) _workflowNodeId = found.id;
-    }
-    const _nodeExists = () => _workflowNodeId !== null && !!(app.graph && app.graph.getNodeById(_workflowNodeId));
+    // Found by type: ids are reused, so in another workflow the same id is a different node.
+    const _findInfoNode = () => app.graph?._nodes?.find(n => n.type === 'CiviComfyModelInfo') || null;
 
     const sendToWfBtn = document.createElement('button');
     sendToWfBtn.className = 'civitai-button small';
     sendToWfBtn.style.cssText = 'background:var(--cfy-accent);color:#fff;';
     sendToWfBtn.title = 'Add or update model info as a CiviComfy Model Info node in the workflow';
-    sendToWfBtn.innerHTML = _nodeExists()
+    sendToWfBtn.innerHTML = _findInfoNode()
         ? '<i class="fas fa-sync-alt"></i> Update Workflow'
         : '<i class="fas fa-project-diagram"></i> Send to Workflow';
 
@@ -847,7 +842,7 @@ export function showModelDetailModal(model, opts = {}) {
                 filePath:       model.rel_path || '',
             };
 
-            let wfNode = _nodeExists() ? app.graph.getNodeById(_workflowNodeId) : null;
+            let wfNode = _findInfoNode();
 
             if (wfNode) {
                 // Update existing node
@@ -872,7 +867,6 @@ export function showModelDetailModal(model, opts = {}) {
                 Object.assign(wfNode.properties, nodeProps);
                 if (nodeProps.imageUrl) wfNode._loadImg?.(nodeProps.imageUrl);
                 app.graph.add(wfNode);
-                _workflowNodeId = wfNode.id;
                 app.graph.setDirtyCanvas(true, true);
                 ui.showToast('Model info added to workflow!', 'success', 2000);
             }

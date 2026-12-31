@@ -13,17 +13,16 @@ export class CivitaiDownloaderAPI {
         let errorData;
         const status = response.status;
         const statusText = response.statusText;
+        // The body can be read only once, so take the text and parse that.
+        const bodyText = await response.text().catch(() => "");
         try {
-          errorData = await response.json();
+          errorData = JSON.parse(bodyText);
           if (typeof errorData !== "object" || errorData === null) {
             errorData = { detail: String(errorData) };
           }
         } catch (_) {
-          const detailText = await response.text().catch(() => `Status ${status} - Could not read error text`);
-          errorData = {
-            error: `HTTP error ${status}`,
-            details: String(detailText).substring(0, 500),
-          };
+          errorData = { error: statusText || `HTTP error ${status}` };
+          if (bodyText && !bodyText.trimStart().startsWith("<")) errorData.details = bodyText.substring(0, 500);
         }
         const err = new Error(errorData.error || errorData.reason || errorData.message || `HTTP Error: ${status} ${statusText}`);
         // 'message' is last in the chain but must be there: several endpoints
@@ -144,11 +143,11 @@ export class CivitaiDownloaderAPI {
     return await this._request(`/civitai/model_roots?type=${q}`);
   }
 
-  static async retryDownload(downloadId, apiKey = '') {
+  static async retryDownload(downloadId, apiKey = '', hfToken = '') {
     return await this._request("/civitai/retry", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ download_id: downloadId, api_key: apiKey }),
+      body: JSON.stringify({ download_id: downloadId, api_key: apiKey, hf_token: hfToken }),
     });
   }
 

@@ -45,8 +45,8 @@ async def route_delete_output_image(request):
         errors = []
 
         for item in images:
-            filename = (item.get("filename") or "").strip()
-            subfolder = (item.get("subfolder") or "").strip()
+            filename = str(item.get("filename") or "").strip()
+            subfolder = str(item.get("subfolder") or "").strip()
 
             if not filename:
                 continue

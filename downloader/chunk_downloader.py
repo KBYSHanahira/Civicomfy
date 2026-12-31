@@ -1,6 +1,5 @@
 # ================================================
-# File: downloader/chunk_downloader.py 
-# Multi-connection somehow still not working
+# File: downloader/chunk_downloader.py
 # ================================================
 
 import requests
@@ -584,7 +583,9 @@ class ChunkDownloader:
                 if not success and not self.error:
                     self.error = "Single connection download failed."
 
-            if success and not self.is_cancelled and not self.error:
+            # Cancelled, paused or failed after the last byte: the file was never put in place.
+            success = success and not self.is_cancelled and not self.error
+            if success:
                 for attempt in range(5):
                     try:
                         os.replace(self.write_path, self.output_path)
@@ -640,7 +641,7 @@ class ChunkDownloader:
                     connection_type=self.connection_type
                 )
 
-        return success and not self.error and not self.is_cancelled
+        return success
 
     def _do_multi_connection_download(self) -> bool:
         """Handle multi-connection download process."""

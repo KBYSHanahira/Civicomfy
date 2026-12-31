@@ -171,7 +171,8 @@ def _library_report(api):
         model = remote.get(m["civitai_model_id"]) or {}
         # Newest first. Only the same base model counts: a Flux release is not an update to an SDXL file.
         latest = next((v for v in model.get("modelVersions") or []
-                       if not m.get("base_model") or v.get("baseModel") == m["base_model"]), None)
+                       if v.get("usageControl") in (None, "Download")
+                       and (not m.get("base_model") or v.get("baseModel") == m["base_model"])), None)
         if latest and latest["id"] not in installed and latest["id"] not in seen:
             seen.add(latest["id"])
             updates.append({"name": m["name"], "current": m.get("version_name"), "latest": latest.get("name"),

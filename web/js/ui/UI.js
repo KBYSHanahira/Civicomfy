@@ -214,8 +214,7 @@ export class CivitaiDownloaderUI {
 
     async initializeUI() {
         console.info("[Civicomfy] Initializing UI components...");
-        await this.populateModelTypes();
-        await this.populateBaseModels();
+        await Promise.all([this.populateModelTypes(), this.populateBaseModels()]);
         this.loadAndApplySettings();
         this.loadBrowseSettings();
         this.loadMyModelsSettings();

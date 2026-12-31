@@ -51,6 +51,11 @@ export function setupEventListeners(ui) {
             ui.dialog.cancelTop();
             return;
         }
+        const picker = [ui.browseBaseModelPickerDropdown, ui.myModelsBaseModelPickerDropdown].find(d => d?.offsetParent);
+        if (picker) {
+            picker.style.display = 'none';
+            return;
+        }
         ui.closeModal();
     });
 

@@ -2,6 +2,7 @@
 # File: __init__.py
 # ================================================
 
+import logging
 import os
 
 # Define paths relative to this __init__.py file
@@ -13,6 +14,13 @@ JS_FILENAME = "civitaiDownloader.js"
 CSS_FILENAME = "civitaiDownloader.css"
 JS_FILE_PATH = os.path.join(JS_PATH, JS_FILENAME)
 CSS_FILE_PATH = os.path.join(JS_PATH, CSS_FILENAME) 
+
+# On Windows, asyncio logs a full traceback whenever the browser drops a connection (page reload, cancelled thumbnail).
+def _not_client_disconnect(record):
+    return not (record.exc_info and isinstance(record.exc_info[1], ConnectionResetError) and "_call_connection_lost" in record.getMessage())
+
+
+logging.getLogger("asyncio").addFilter(_not_client_disconnect)
 
 # --- Import Core Components ---
 # Import configurations and utility functions first
