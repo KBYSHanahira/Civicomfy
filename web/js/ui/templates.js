@@ -194,7 +194,8 @@ export function modalTemplate(settings = {}) {
               </div>
               <span class="civitai-toolbar-label">Sort</span>
               <select id="civitai-browse-sort" aria-label="Sort" class="civitai-select civitai-toolbar-select civitai-toolbar-select--wide">
-                <option value="Most Downloaded">Most Downloaded</option>
+                <option value="Relevancy">Relevancy</option>
+                <option value="Most Downloaded" selected>Most Downloaded</option>
                 <option value="Highest Rated">Highest Rated</option>
                 <option value="Most Liked">Most Liked</option>
                 <option value="Newest">Newest</option>

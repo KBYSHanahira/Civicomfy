@@ -158,29 +158,41 @@ class CivitaiAPI:
 
         The index only holds models that have a PG image, and only their PG images; the REST API lists all.
         """
-        params = {"limit": limit, "nsfw": "true", "sort": sort}
-        if types:
-            params["types"] = types
-        if base_models:
-            params["baseModels"] = base_models
-        if cursor:
-            params["cursor"] = cursor
-        if query:
-            params["username" if search_mode == "username" else "query"] = query
-
-        result = self._request("GET", "models", params=params, timeout=45)
-        if "username" in params and result and result.get("status_code") == 404:
-            # REST wants the exact username; the index finds it from a part of it.
-            found = (self.search_models_meili(query, limit=1, nsfw=True, search_mode="username") or {}).get("hits")
-            if not found:
-                return {"hits": []}
-            params["username"] = found[0]["user"]["username"]
+        def fetch(nsfw, cur):
+            params = {"limit": limit, "nsfw": nsfw}
+            if sort != "Relevancy":  # not a REST sort: results come by relevance when none is given
+                params["sort"] = sort
+            if types:
+                params["types"] = types
+            if base_models:
+                params["baseModels"] = base_models
+            if cur:
+                params["cursor"] = cur
+            if query:
+                params["username" if search_mode == "username" else "query"] = query
             result = self._request("GET", "models", params=params, timeout=45)
-        if not result or "error" in result:
-            return result or {"hits": []}
+            if "username" in params and result and result.get("status_code") == 404:
+                # REST wants the exact username; the index finds it from a part of it.
+                found = (self.search_models_meili(query, limit=1, nsfw=True, search_mode="username") or {}).get("hits")
+                if not found:
+                    return {"items": []}
+                params["username"] = found[0]["user"]["username"]
+                result = self._request("GET", "models", params=params, timeout=45)
+            return result or {}
+
+        # Civitai keeps models of characters it flags as minors out of the mature stream; they are
+        # SFW-only. The second cursor pages that SFW stream alongside to fold them back in, so every
+        # model is findable. Both cursors ride in one opaque string the caller round-trips unchanged.
+        cur_main, _, cur_minor = cursor.partition("|")
+        main = fetch("true", cur_main)
+        if "error" in main:
+            return main
+        # "-" marks the SFW stream exhausted, so later pages don't restart it and repeat its models.
+        minor = {} if cur_minor == "-" else fetch("false", cur_minor)
+        items = (main.get("items") or []) + [m for m in minor.get("items") or [] if m.get("minor")]
 
         hits = []
-        for model in result.get("items") or []:
+        for model in items:
             versions = model.get("modelVersions") or []
             pg_only = model.get("minor") or model.get("sfwOnly")
             images = [
@@ -201,7 +213,10 @@ class CivitaiAPI:
                 "versions": [{k: v.get(k) for k in ("id", "name", "baseModel", "trainedWords")} for v in versions],
                 "images": images[:20],
             })
-        return {"hits": hits, "nextCursor": (result.get("metadata") or {}).get("nextCursor")}
+        next_main = (main.get("metadata") or {}).get("nextCursor")
+        next_minor = (minor.get("metadata") or {}).get("nextCursor")
+        next_cursor = f"{next_main or ''}|{next_minor or '-'}" if (next_main or next_minor) else None
+        return {"hits": hits, "nextCursor": next_cursor}
 
     def search_models_meili(self, query: str, types: Optional[List[str]] = None,
                             base_models: Optional[List[str]] = None,
